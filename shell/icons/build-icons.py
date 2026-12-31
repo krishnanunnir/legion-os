@@ -32,13 +32,14 @@ ICONS = {
       <path d="M64 26 C66 47, 81 62, 102 64 C81 66, 66 81, 64 102 C62 81, 47 66, 26 64 C47 62, 62 47, 64 26 Z" fill="#FFFFFF"/>
     '''),
 
-    # 3. Camera — matte dark-charcoal circle + clean silver camera silhouette
-    "camera": circle_icon("#282C32", '''
-      <path d="M46 42 L52 34 L76 34 L82 42 Z" fill="#8C939E"/>
-      <rect x="28" y="42" width="72" height="50" rx="11" fill="#8C939E"/>
-      <circle cx="64" cy="67" r="15" fill="#282C32"/>
-      <circle cx="64" cy="67" r="9.5" fill="#5A616D"/>
-      <circle cx="88" cy="52" r="3.2" fill="#282C32"/>
+    # 3. Camera — pure crisp white circle + Material two-tone blue camera (matches Files, Gallery & Settings)
+    "camera": circle_icon("#FFFFFF", '''
+      <path d="M46 43 L52 34 L76 34 L82 43 Z" fill="#1D74F5"/>
+      <rect x="28" y="42" width="72" height="50" rx="12" fill="#4C9AFF"/>
+      <circle cx="64" cy="67" r="16" fill="#E6F0FF"/>
+      <circle cx="64" cy="67" r="10.5" fill="#1D74F5"/>
+      <circle cx="64" cy="67" r="5" fill="#1E293B"/>
+      <circle cx="88" cy="52" r="3.4" fill="#E6F0FF"/>
     '''),
 
     # 4. Files — pure crisp white circle + Material two-tone blue folder
