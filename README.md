@@ -4,17 +4,18 @@ Personal, Android-16-inspired Linux tablet OS layer for the **Lenovo Legion Tab 
 
 ## Architecture (3 Clean Layers)
 
-This repository **never forks Arch Linux, Omarchy, or the Linux kernel**. Upstream system packages update independently while this repo owns only your personal UI, icons, theme, debloat rules, and device scripts:
+This repository **never forks Arch Linux, Omarchy, or the Linux kernel**. Upstream system packages update independently while this repo owns only your personal UI, icons, theme, debloat rules, and TB320FC hardware scripts:
 
 1. **Hardware / Kernel (upstream):** [Lik-Msj/y700-2023-mainline-linux](https://github.com/Lik-Msj/y700-2023-mainline-linux) (vanilla Linux `7.3.x` + DTS + 11 patches, pulled on demand via `./device/asphalt/sync-kernel.sh`).
-2. **Base OS & Services (upstream):** Arch Linux ARM + `[omarchy]` + `[omamobile]` pacman repos (`sudo pacman -Syu`). Never overwrites `~/.config/` or `~/.local/`.
+2. **Base OS & Services (upstream):** Arch Linux ARM + `[omarchy]` + `[omamobile]` pacman repos. Never overwrites `~/.config/` or `~/.local/`.
 3. **Your Personal Layer (this repo):**
-   - `shell/plugins/` — Custom QML plugins (`omamobile.bar`, `omamobile.home`, `omamobile.quicksettings`, `omamobile.launcher`) installed as official Omamobile user overrides in `~/.config/omarchy/plugins/`.
-   - `shell/themes/android-glass/` — Misty alpine palette, `colors.toml`, `shell.toml`, crisp + pre-blurred alpine wallpapers.
-   - `shell/icons/` — Pure circular flat/two-tone Material SVG icon generator (`build-icons.py`) + source SVGs.
-   - `shell/configs/` — `shell.json`, `home.json`, `quicksettings.json`.
-   - `apps/debloat.list` — Removes Omarchy webapp bloat (`Basecamp`, `HEY`, `Discord`, Google webapps, `Zoom`, `WhatsApp`, `X`, `YouTube`) and cellular-only apps (`Phone`, `Messages`, `Contacts`).
-   - `emu/` — Native Apple Silicon ARM64 Docker + VNC sandbox (`540×864`, 16:10 portrait) with live bind-mount for 2-second UI iteration.
+   - `shell/plugins/` — Custom QML plugins (`omamobile.bar`, `omamobile.home`, `omamobile.quicksettings`, `omamobile.launcher`, `omarchy.polkit`) installed as official user overrides in `~/.config/omarchy/plugins/`.
+   - `shell/themes/android-glass/` — Misty alpine palette, `colors.toml`, `shell.toml`, crisp + portrait/landscape-safe blurred alpine wallpapers.
+   - `shell/icons/` — Pure circular flat/two-tone Material SVG/PNG icon generator (`build-icons.py`) + source SVGs.
+   - `shell/configs/` — `shell.json`, `home.json`, `quicksettings.json` (Wi-Fi-only tablet defaults; preserved across upgrades unless `--reset-configs` is passed).
+   - `apps/` — `packages.list` (daily tablet apps, Turnip Vulkan, fonts, sensors, firewall) and `debloat.list` (removes Omarchy webapps, cellular-only apps, and dev clutter).
+   - `device/asphalt/` — Slot B bring-up runbook (`RUNBOOK.md`), `persist` speaker calibration backup (`backup-persist.sh`), hardware verifier (`slot-b-verify.sh`), system provisioner (`install-system.sh`), 144 Hz DFPS switcher, charge-limit/bypass helper, dual USB-C/GameSir G8 mux helper, `iio-sensor-proxy` auto-rotation daemon, USB gadget recovery SSH, and Waydroid setup.
+   - `emu/` — Native Apple Silicon ARM64 Docker + VNC sandbox (`540×864` portrait / `864×540` landscape) with live bind-mount for 2-second UI iteration.
 
 ## How to Edit & Update Your Config
 
@@ -23,49 +24,37 @@ This repository **never forks Arch Linux, Omarchy, or the Linux kernel**. Upstre
 Start the ARM64 sandbox with your repo bind-mounted live:
 
 ```bash
-./emu/dev.sh
-open vnc://:oma@127.0.0.1:5900   # password: oma
+./emu/dev.sh                  # Portrait (540x864)
+./emu/dev.sh --landscape      # Landscape (864x540)
+open vnc://:oma@127.0.0.1:5900   # Sandbox-only VNC password: oma
 ```
-
-Then edit any file directly in this repo on your Mac:
-
-| What you want to tweak | File to edit |
-|---|---|
-| **Home screen apps / grid layout** | `shell/configs/home.json` |
-| **Quick Settings tiles order** | `shell/configs/quicksettings.json` |
-| **Status bar clock / transparency / idle** | `shell/configs/shell.json` |
-| **Theme colors / translucency / fonts** | `shell/themes/android-glass/colors.toml` & `shell.toml` |
-| **Wallpaper** | Replace `shell/themes/android-glass/backgrounds/alpine.jpg` (blurred copy regenerates on apply) |
-| **App icons & names** | `shell/icons/build-icons.py` (or `shell/icons/svg/*.svg`) |
-| **Bloat / hidden apps** | `apps/debloat.list` |
-| **Home / Bar / Drawer / Shade QML UI** | `shell/plugins/omamobile.*/` |
 
 After saving any edit, push it live into the running VNC screen in ~2 seconds:
 
 ```bash
-./emu/reload.sh
+./emu/reload.sh --reset-configs
 ```
 
-### 2. Save & Deploy to Your Real Tablet (`TB320FC` Slot B)
+### 2. Provision & Deploy to Your Real Tablet (`TB320FC` Slot B)
+
+Read [`device/asphalt/RUNBOOK.md`](device/asphalt/RUNBOOK.md) **before flashing Slot B** (especially `backup-persist.sh`!).
+
+On first boot on Slot B:
 
 ```bash
-git add -A && git commit -m "Tweak home dock spacing"
-git push
+sudo ./device/asphalt/install-system.sh
+./scripts/apply.sh
+omamobile-set-pin
+./device/asphalt/slot-b-verify.sh
 ```
 
-On the tablet over SSH (or from your Mac):
+For ongoing config pushes from your Mac (preserves your customized layout/notes & safely reloads Quickshell):
 
 ```bash
-./scripts/deploy-tablet.sh oma@<tablet-ip>
+./scripts/deploy-tablet.sh <user>@<tablet-ip>
 ```
 
-Or directly on the tablet:
+### 3. Pull Upstream System Updates Safely
 
-```bash
-cd ~/legion-os && git pull && ./scripts/apply.sh
-```
-
-### 3. Pull Upstream System Updates (Without Losing Your Config)
-
-- **Base OS / Mesa / Hyprland / Quickshell:** `sudo pacman -Syu`
+- **Base OS / Mesa / Hyprland / Quickshell:** Use **`omarchy-update`** (or the **Updates** app) — do **not** run raw `sudo pacman -Syu`, which is blocked by `00-omarchy-update-guard` and bypasses battery/kernel safety checks.
 - **Upstream `TB320FC` mainline kernel:** `./device/asphalt/sync-kernel.sh`

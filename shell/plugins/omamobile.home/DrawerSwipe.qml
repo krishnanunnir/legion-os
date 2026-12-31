@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import qs.Commons
 import "HomeModel.js" as HomeModel
 
 // Swipe up anywhere on the home screen for the app drawer, as on Android:
@@ -77,7 +78,7 @@ Item {
     anchors.fill: parent
     z: 1
     PointHandler {
-      acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.TouchPad
+      acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus | PointerDevice.Mouse | PointerDevice.TouchPad
       enabled: swipe.active
       onActiveChanged: {
         if (!active) return
@@ -98,9 +99,9 @@ Item {
       id: drag
       target: null
       xAxis.enabled: false
-      dragThreshold: 8
+      dragThreshold: Style.space(12)
       grabPermissions: PointerHandler.CanTakeOverFromAnything
-      acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.TouchPad
+      acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus | PointerDevice.Mouse | PointerDevice.TouchPad
       enabled: swipe.active && !swipe.blocked
 
       // Going up (decided at activation), the drawer took the swipe, and

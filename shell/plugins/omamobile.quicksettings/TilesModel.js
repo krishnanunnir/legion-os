@@ -15,6 +15,7 @@ var VERSION = 1
 var CATALOG = [
   { id: "wifi", label: "Wi-Fi" },
   { id: "bluetooth", label: "Bluetooth" },
+  { id: "vpn", label: "VPN" },
   { id: "mobile-data", label: "Mobile data" },
   { id: "airplane", label: "Airplane mode" },
   { id: "hotspot", label: "Hotspot" },
@@ -36,15 +37,13 @@ var CATALOG = [
   { id: "dictation", label: "Dictation" }
 ]
 
-// The first four are the collapsed sheet's row, as on Android: the toggles
-// reached for most. Clipboard and Dictation close the second page: Omarchy
-// reaches them only by keyboard shortcut, so a tile is their touch path
-// (TOUCH-PLAN 1.12), and appending them leaves the first page as it was.
+// Legion Tab Gen 2 (TB320FC) Wi-Fi-only tablet default layout:
+// omits cellular/GNSS/NFC/fingerprint/torch dead tiles so Reset stays clean.
 var DEFAULT_LAYOUT = [
-  "wifi", "bluetooth", "dnd", "torch",
-  "mobile-data", "rotation-lock", "airplane", "location",
-  "battery-saver", "dark-theme", "night-light", "nfc",
-  "fingerprint", "keyboard", "clipboard", "dictation"
+  "wifi", "bluetooth", "dnd", "rotation-lock",
+  "battery-saver", "dark-theme", "night-light", "stay-awake",
+  "screenshot", "vpn", "airplane", "screen-record",
+  "keyboard", "clipboard"
 ]
 
 var QUICK_COUNT = 6

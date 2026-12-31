@@ -1,7 +1,7 @@
 {
   "version": 1,
   "grid": {
-    "columns": 5,
+    "columns": 4,
     "rows": 6
   },
   "home": 0,
@@ -15,7 +15,7 @@
           "type": "clock",
           "x": 0,
           "y": 0,
-          "w": 5,
+          "w": 4,
           "h": 2,
           "config": {}
         },
@@ -49,17 +49,8 @@
         {
           "id": "a4",
           "kind": "app",
-          "app": "mpv",
-          "x": 3,
-          "y": 5,
-          "w": 1,
-          "h": 1
-        },
-        {
-          "id": "a5",
-          "kind": "app",
           "app": "omamobile-update",
-          "x": 4,
+          "x": 3,
           "y": 5,
           "w": 1,
           "h": 1

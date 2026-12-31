@@ -7,6 +7,13 @@
     "clockFormat": "HH:mm",
     "showBatteryPercent": true,
     "quickSettings": "omamobile.quicksettings",
+    "statusIcons": {
+      "cell": false,
+      "wifi": true,
+      "bluetooth": true,
+      "dnd": true,
+      "unread": true
+    },
     "layout": {
       "left": [],
       "center": [],
@@ -15,7 +22,7 @@
   },
   "idle": {
     "screensaver": 0,
-    "lock": 60
+    "lock": 120
   },
   "plugins": [
     {
@@ -31,9 +38,6 @@
       "id": "omamobile.switcher"
     },
     {
-      "id": "omamobile.fingerprint"
-    },
-    {
       "id": "omamobile.keyboard"
     },
     {
@@ -43,19 +47,20 @@
       "id": "omamobile.access"
     },
     {
-      "id": "omamobile.call"
-    },
-    {
       "id": "omamobile.back"
     },
     {
       "id": "omamobile.voice"
     },
     {
-      "id": "omamobile.mobilenetwork"
+      "id": "legion.polkit"
     }
   ],
   "disabledPlugins": [
-    "omarchy.remote-session"
+    "omarchy.remote-session",
+    "omarchy.polkit",
+    "omamobile.call",
+    "omamobile.mobilenetwork",
+    "omamobile.fingerprint"
   ]
 }

@@ -14,6 +14,8 @@ Item {
   readonly property var desktopEntry: home && entry ? home.entryFor(entry.app) : null
   readonly property bool missing: !desktopEntry
   readonly property var library: home ? home.appLibrary : null
+  readonly property string uiFont: Style.uiFont ? Style.uiFont : "Adwaita Sans"
+  readonly property int iconSize: Math.max(44, Math.min(56, Math.floor(Math.min(width, height - 20) * 0.72)))
 
   opacity: missing ? 0.45 : 1
 
@@ -24,10 +26,10 @@ Item {
     Image {
       id: icon
       anchors.horizontalCenter: parent.horizontalCenter
-      width: 52
-      height: 52
-      scale: touch.pressed ? 0.92 : 1.0
-      Behavior on scale { NumberAnimation { duration: 90 } }
+      width: tile.iconSize
+      height: tile.iconSize
+      scale: tap.pressed ? 0.92 : 1.0
+      Behavior on scale { NumberAnimation { duration: Style.duration(90) } }
       fillMode: Image.PreserveAspectFit
       asynchronous: true
       sourceSize.width: width * Screen.devicePixelRatio
@@ -37,26 +39,26 @@ Item {
 
     Text {
       anchors.horizontalCenter: parent.horizontalCenter
-      width: Math.max(72, tile.width - 4)
+      width: Math.max(68, tile.width - 6)
       horizontalAlignment: Text.AlignHCenter
       textFormat: Text.PlainText
       text: tile.missing ? (tile.entry ? tile.entry.app : "") : (tile.library ? tile.library.entryName(tile.desktopEntry) : tile.desktopEntry.name)
-      color: Qt.rgba(1, 1, 1, 0.84)
-      font.family: Style.uiFont
-      font.pixelSize: 11
-      font.weight: Font.Normal
+      color: Qt.rgba(1, 1, 1, 0.94)
+      style: Text.Outline
+      styleColor: Qt.rgba(0, 0, 0, 0.48)
+      font.family: tile.uiFont
+      font.pixelSize: Math.max(12, Style.font.caption)
+      font.weight: Font.Medium
       elide: Text.ElideRight
       maximumLineCount: 1
     }
   }
 
-  MouseArea {
-    id: touch
-    anchors.fill: parent
+  TapHandler {
+    id: tap
     enabled: !tile.editing
-    pressAndHoldInterval: 500
-    onPressAndHold: function(mouse) { mouse.accepted = true }
-    onClicked: {
+    gesturePolicy: TapHandler.DragThreshold
+    onTapped: {
       if (!tile.home) return
       if (tile.missing) tile.home.flash("Not installed: hold to edit")
       else tile.home.launch(tile.entry.app)

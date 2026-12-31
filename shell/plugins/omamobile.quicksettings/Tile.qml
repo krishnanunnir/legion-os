@@ -34,6 +34,7 @@ BorderSurface {
 
   property color foreground: Commons.Color.popups.text
   property color accent: Commons.Color.accent
+  readonly property string uiFont: Style.uiFont ? Style.uiFont : "Adwaita Sans"
 
   signal clicked()
   signal detailsRequested()
@@ -82,7 +83,7 @@ BorderSurface {
       text: root.label
       color: root.active ? "#09162b" : "#ffffff"
       opacity: root._dim
-      font.family: Style.uiFont
+      font.family: root.uiFont
       font.pixelSize: Style.font.subtitle
       font.bold: true
       elide: Text.ElideRight
@@ -95,7 +96,7 @@ BorderSurface {
       textFormat: Text.PlainText
       text: root.status
       color: root.active ? Qt.rgba(0.04, 0.09, 0.17, 0.72) : Qt.rgba(1, 1, 1, 0.62)
-      font.family: Style.uiFont
+      font.family: root.uiFont
       font.pixelSize: Readable.px(Style.font.caption)
       elide: Text.ElideRight
       opacity: root.busy ? 0.6 : 1

@@ -4,10 +4,14 @@
     "wifi",
     "bluetooth",
     "dnd",
-    "dark-theme",
     "rotation-lock",
+    "battery-saver",
+    "dark-theme",
     "night-light",
+    "stay-awake",
     "screenshot",
-    "stay-awake"
+    "vpn",
+    "airplane",
+    "clipboard"
   ]
 }

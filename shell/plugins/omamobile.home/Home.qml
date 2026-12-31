@@ -649,8 +649,7 @@ Item {
   // height free here instead: the drawer's dockHeight, nothing while the
   // on-screen keyboard (which covers the dock) is up, and the same formula
   // as the launcher's when the drawer is out of reach.
-  readonly property int dockInset: 138
-  readonly property int _origDockInset: drawer && drawer.dockHeight !== undefined
+  readonly property int dockInset: drawer && drawer.dockHeight !== undefined
     ? (drawer.oskOpen ? 0 : drawer.dockHeight)
     : Math.max(48, Style.space(48)) + Style.spacing.xxl * 2
 
@@ -1275,14 +1274,17 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: toolbar.visible ? toolbar.top : parent.bottom
         anchors.bottomMargin: toolbar.visible ? 0 : root.dockInset
-        height: root.viewLayout.pages.length > 1 || root.editing ? 28 : Style.spacing.lg
-        spacing: 0
+        // Bind to root.layout.pages.length (not viewLayout) to break the
+        // pager-height -> owlPagerHeight -> viewLayout -> dots.height loop.
+        readonly property int pageCount: root.layout && root.layout.pages ? root.layout.pages.length : 1
+        height: pageCount > 1 || root.editing ? 28 : Style.spacing.lg
+        spacing: 4
 
         Repeater {
-          model: root.viewLayout.pages.length > 1 || root.editing ? root.viewLayout.pages.length : 0
+          model: dots.pageCount > 1 || root.editing ? dots.pageCount : 0
           delegate: Item {
             required property int index
-            width: 22; height: 28
+            width: 36; height: 28
             Rectangle {
               anchors.centerIn: parent
               width: index === root.currentPage ? 9 : 7
@@ -1576,7 +1578,7 @@ Item {
     // the card's shape and costs nothing; with rounding set, a mask of the
     // card's shape keeps pictures out of the corners (a layer per widget,
     // only then).
-    readonly property bool roundClip: false
+    readonly property bool roundClip: cell.isWidget && card.visible && card.radius > 0
     Rectangle {
       id: cornerMask
       anchors.fill: card

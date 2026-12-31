@@ -1,5 +1,7 @@
 FROM omamobile-alarm-base:latest
 
+# SANDBOX-ONLY DOCKER IMAGE FOR LOCAL MAC DEV LOOP (NOT FOR REAL TABLET FLASHING).
+# Real TB320FC tablets use signed pacman repos, user-chosen PIN/password, and device/asphalt/install-system.sh.
 RUN cat >/etc/pacman.conf <<'EOF'
 [options]
 HoldPkg = pacman glibc
@@ -33,16 +35,23 @@ RUN pacman -Rdd --noconfirm linux-aarch64 linux-aarch64-headers linux-firmware l
     userdel -r alarm 2>/dev/null || true && \
     pacman -Syu --noconfirm
 
-# Install Omamobile + Omarchy + Hyprland + WayVNC stack
+# Generate en_US.UTF-8 locale to eliminate Qt/Python/GTK C-locale warnings
+RUN sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen && \
+    locale-gen && \
+    echo 'LANG=en_US.UTF-8' >/etc/locale.conf
+
+# Install Omamobile + Omarchy + Hyprland + WayVNC + core daily tablet apps & fonts
 RUN pacman -S --noconfirm --needed \
       sudo dbus polkit \
       extra/mesa extra/vulkan-swrast \
-      extra/hyprland omarchy omarchy-settings \
+      extra/hyprland hyprsunset omarchy omarchy-settings \
       omamobile-omarchy omamobile-shell omamobile-apps omamobile-mirror \
-      wayvnc grim slurp foot squeekboard wtype jq python \
-      ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji \
-      xdg-utils which procps-ng
+      wayvnc grim slurp foot squeekboard wtype wl-clipboard libnotify jq python rsync \
+      chromium mpv mpv-mpris evince gnome-text-editor gnome-calculator gnome-clocks \
+      adwaita-fonts ttf-jetbrains-mono-nerd ttf-liberation noto-fonts noto-fonts-emoji noto-fonts-cjk \
+      bluez-utils xdg-utils which procps-ng
 
+# Sandbox-only local dev user (never deploy oma:oma or NOPASSWD to real hardware!)
 RUN useradd -m -G wheel,video,input,audio -s /bin/bash oma && \
     echo 'oma:oma' | chpasswd && \
     echo 'oma ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/oma && \

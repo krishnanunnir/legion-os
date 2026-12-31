@@ -185,7 +185,14 @@ Item {
     if (!opened) return
     if (holdSync && !force) return
     var next = BluetoothModel.listEntries(BluetoothModel.buildLists(currentRows()), showUnnamed, enabled)
-    if (JSON.stringify(next) !== JSON.stringify(entries)) entries = next
+    if (JSON.stringify(next) !== JSON.stringify(entries)) {
+      var prevY = list.contentY
+      entries = next
+      Qt.callLater(function() {
+        var maxY = Math.max(0, list.contentHeight - list.height)
+        list.contentY = Math.max(0, Math.min(prevY, maxY))
+      })
+    }
     checkAction()
   }
 
@@ -923,7 +930,7 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: parent.bottom
-          height: sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset
+          height: Math.min(sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset, Math.max(180, parent.height - Style.space(24)))
           color: Commons.Color.popups.background
           borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
           radius: Style.cornerRadius
@@ -931,13 +938,21 @@ Item {
 
           MouseArea { anchors.fill: parent }
 
-          Column {
-            id: sheetContent
+          Flickable {
             anchors.fill: parent
             anchors.topMargin: sheetCard.contentTopInset
             anchors.rightMargin: sheetCard.contentRightInset
             anchors.bottomMargin: sheetCard.contentBottomInset
             anchors.leftMargin: sheetCard.contentLeftInset
+            contentWidth: width
+            contentHeight: sheetContent.implicitHeight
+            interactive: contentHeight > height + 1
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+          Column {
+            id: sheetContent
+            width: parent.width
             spacing: Style.spacing.xxl
 
             Text {
@@ -1086,6 +1101,7 @@ Item {
               label: "Cancel"
               onTapped: root.cancelSheet()
             }
+          }
           }
         }
       }

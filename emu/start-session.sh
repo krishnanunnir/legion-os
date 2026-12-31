@@ -3,6 +3,12 @@ set -euo pipefail
 
 export HOME=/home/oma
 export USER=oma
+export LANG="${LANG:-C.UTF-8}"
+export LC_ALL="${LC_ALL:-$LANG}"
+if locale -a 2>/dev/null | grep -qi '^en_US\.utf8$'; then
+  export LANG=en_US.UTF-8
+  export LC_ALL=en_US.UTF-8
+fi
 export XDG_RUNTIME_DIR=/run/user/1000
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=niri
@@ -16,10 +22,12 @@ export QT_QPA_PLATFORM=wayland
 export QT_QUICK_BACKEND=software
 export QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000
 export GDK_BACKEND=wayland
+export QT_IM_MODULE=wayland
+export GTK_IM_MODULE=wayland
 
 # Lenovo Legion Tab Gen 2 (TB320FC) exact 16:10 aspect ratio:
-# Portrait: 800x1280 @ scale 1.5 (533x853 logical px, mirrors 1600x2560 @ 3x)
-# Landscape: 1280x800 @ scale 1.25 (1024x640 logical px, mirrors 2560x1600 @ 2.5x)
+# Portrait: 540x864 @ 1.0x (fits MacBook screen cleanly, mirrors 1600x2560 @ 3x)
+# Landscape: 864x540 @ 1.0x
 EMU_W="${EMU_W:-540}"
 EMU_H="${EMU_H:-864}"
 EMU_SCALE="${EMU_SCALE:-1.0}"
@@ -45,7 +53,7 @@ exec dbus-run-session -- bash -lc '
     fi
   fi
 
-  # 2. Clean Niri config sized for Legion Tab Gen 2 (no hotkey popup, clean fullscreen/maximized touch windows)
+  # 2. Clean Niri config sized for Legion Tab Gen 2 with mobile keybinds
   cat >"$HOME/.config/niri/config.kdl" <<KDL
 hotkey-overlay {
     skip-at-startup
@@ -63,6 +71,12 @@ output "winit" {
 window-rule {
     open-maximized true
 }
+binds {
+    Super+H { close-window; }
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"; }
+    XF86AudioMute allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+}
 KDL
 
   # 3. Start Xvfb at exact requested resolution + x11vnc on :5900 for interactive viewing
@@ -73,17 +87,24 @@ KDL
   # 4. Start Niri Wayland compositor filling the Xvfb screen
   WINIT_X11_SCALE_FACTOR=1 DISPLAY=:99 niri >/tmp/niri.log 2>&1 &
   NIRI_PID=$!
-  for i in $(seq 1 30); do
+  for i in $(seq 1 40); do
     [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break
     sleep 0.25
   done
   export WAYLAND_DISPLAY=wayland-1
   NIRI_SOCK=$(ls "$XDG_RUNTIME_DIR"/niri.*.sock 2>/dev/null | head -n1 || true)
   [ -n "$NIRI_SOCK" ] && export NIRI_SOCKET="$NIRI_SOCK"
+  dbus-update-activation-environment --all WAYLAND_DISPLAY XDG_CURRENT_DESKTOP NIRI_SOCKET LANG LC_ALL 2>/dev/null || true
 
-  # 5. Launch Omarchy + Omamobile shell (Quickshell)
+  # 5. Start squeekboard OSK so text input is testable inside the VNC dev loop
+  if command -v squeekboard >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true 2>/dev/null || true
+    squeekboard >/tmp/squeekboard.log 2>&1 &
+  fi
+
+  # 6. Launch Omarchy + Omamobile shell (Quickshell)
   BG=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
-  echo "[emu] Launching Omamobile shell (theme='"$EMU_THEME"', bg=$BG, ${EMU_W}x${EMU_H} @ ${EMU_SCALE}x)..."
+  echo "[emu] Launching Omamobile shell (theme='"$EMU_THEME"', bg=$BG, ${EMU_W}x${EMU_H} @ ${EMU_SCALE}x, LANG=$LANG)..."
   OMARCHY_STARTUP_BACKGROUND="$BG" QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 \
     quickshell -n -p "$OMARCHY_PATH/shell" >/tmp/omarchy-shell.log 2>&1 &
 

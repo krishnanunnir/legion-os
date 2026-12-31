@@ -273,6 +273,7 @@ Item {
   // ---------------------------------------------------------------- geometry
 
   readonly property color foreground: Commons.Color.menu.text
+  readonly property string uiFont: Style.uiFont ? Style.uiFont : "Adwaita Sans"
   readonly property int touch: Math.max(44, Style.space(44))
   readonly property int inputHeight: Math.max(48, Style.space(48))
   // On a phone with rounded glass the pill ends higher, so its lower
@@ -282,7 +283,8 @@ Item {
     Quickshell.env("OMAMOBILE_SCREEN_CORNER_RADIUS"), Quickshell.env("OMAMOBILE_SCREEN_PANEL_WIDTH"),
     Quickshell.screens.length > 0 ? Math.min(Quickshell.screens[0].width, Quickshell.screens[0].height) : 0)
   readonly property int dockBottomMargin: LauncherModel.cornerClearance(screenCorner, Style.spacing.xxl, Style.spacing.xxl, Style.space(6))
-  readonly property int dockHeight: 146
+  readonly property bool landscape: Quickshell.screens.length > 0 && Quickshell.screens[0].width > Quickshell.screens[0].height
+  readonly property int dockHeight: landscape ? 98 : 140
   // The dock shows on every empty workspace, under the drawer too: it
   // reserves no space (ExclusionMode.Ignore), so neither its coming and
   // going nor the drawer's opening resizes any window. The home screen keeps
@@ -294,8 +296,31 @@ Item {
   // No dock under an app: while the focused workspace has a window, the
   // dock (and its exclusive zone) goes away and only the home pill's thin
   // strip stays at the bottom, as on a phone. Home (an empty workspace)
-  // brings the dock back.
-  readonly property bool appOnScreen: !!Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.toplevels.values.length > 0
+  // brings the dock back. Supports both Hyprland (tablet) and Niri (emu).
+  readonly property bool hyprAppOnScreen: !!Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.toplevels.values.length > 0
+  property bool niriAppOnScreen: false
+  readonly property bool usingNiri: !Hyprland.focusedWorkspace && !!Quickshell.env("NIRI_SOCKET")
+  readonly property bool appOnScreen: hyprAppOnScreen || (usingNiri && niriAppOnScreen)
+
+  Process {
+    id: niriWindowProbe
+    command: ["sh", "-c", "timeout 2 niri msg -j windows 2>/dev/null || echo '[]'"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          var arr = JSON.parse(String(text || "[]"))
+          root.niriAppOnScreen = Array.isArray(arr) && arr.length > 0
+        } catch (e) { root.niriAppOnScreen = false }
+      }
+    }
+  }
+  Timer {
+    interval: 1500
+    repeat: true
+    running: root.usingNiri
+    onTriggered: if (!niriWindowProbe.running) niriWindowProbe.running = true
+  }
 
   // ---------------------------------------------------------------- drawer position
 
@@ -440,10 +465,11 @@ Item {
       exclusionMode: ExclusionMode.Ignore
       color: "transparent"
       WlrLayershell.namespace: "omamobile-dock"
+      // Top layer so dock renders cleanly over Home (which is Bottom layer),
+      // while `visible: root.dockShown && !root.opened` hides it whenever an app is open.
       WlrLayershell.layer: WlrLayer.Top
 
-      // Swipe up on the dock for recent apps (omamobile.switcher), as on
-      // Android; a tap still opens the drawer.
+      // Swipe up on the dock to open the app drawer (or hold via bottom strip for recents).
       Item {
         anchors.fill: parent
 
@@ -453,9 +479,9 @@ Item {
           DragHandler {
           target: null
           xAxis.enabled: false
-          dragThreshold: 8
+          dragThreshold: 12
           grabPermissions: PointerHandler.CanTakeOverFromAnything
-          acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.TouchPad
+          acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus | PointerDevice.Mouse | PointerDevice.TouchPad
           property bool up: false
           property var samples: []
           onActiveChanged: {
@@ -483,33 +509,34 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: parent.bottom
-          anchors.bottomMargin: 8
-          spacing: 14
+          anchors.bottomMargin: root.landscape ? 4 : 8
+          spacing: root.landscape ? 6 : 12
 
-          // Full-width dark-glass Search pill (exact vulcan_home_v2.png)
+          // Full-width dark-glass Search pill (hidden in compact landscape dock to save height)
           SearchPill {
+            visible: !root.landscape
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 16
             anchors.rightMargin: 16
-            height: 46
-            placeholder: "Search"
+            height: 44
+            placeholder: "Search apps"
             onTapped: root.expand()
             onHeld: root.voiceHold()
           }
 
-          // Clean 5-icon pure-circular dock (no labels!)
+          // Clean 5-icon pure-circular tablet dock (no terminal vim bloat!)
           Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 34
+            spacing: Math.max(18, Math.min(36, Math.round((parent.width - 5 * 52 - 32) / 4)))
 
             Repeater {
               model: [
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/maps.png", app: "org.gnome.Maps" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/terminal.png", app: "foot" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/editor.png", app: "vim" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/ai-agent.png", app: "omamobile-agent" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/settings.png", app: "org.omamobile.Settings" }
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/browser.png", app: "chromium", fallback: "omarchy-browser" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/files.png", app: "org.gnome.Nautilus", fallback: "" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/terminal.png", app: "foot", fallback: "" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/ai-agent.png", app: "omamobile-agent", fallback: "org.gnome.Maps" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/settings.png", app: "org.omamobile.Settings", fallback: "" }
               ]
               delegate: Item {
                 required property var modelData
@@ -520,8 +547,9 @@ Item {
                   anchors.fill: parent
                   source: modelData.icon
                   fillMode: Image.PreserveAspectFit
+                  asynchronous: true
                   scale: dockTap.pressed ? 0.90 : 1.0
-                  Behavior on scale { NumberAnimation { duration: 90 } }
+                  Behavior on scale { NumberAnimation { duration: Style.duration(90) } }
                   sourceSize.width: width * Screen.devicePixelRatio
                   sourceSize.height: height * Screen.devicePixelRatio
                 }
@@ -532,7 +560,9 @@ Item {
                   cursorShape: Qt.PointingHandCursor
                   onClicked: {
                     var found = root.apps.find(function(a) { return a.id === modelData.app })
+                    if (!found && modelData.fallback) found = root.apps.find(function(a) { return a.id === modelData.fallback })
                     if (found) root.launchApp(found)
+                    else root.expand()
                   }
                 }
               }
@@ -882,14 +912,16 @@ Item {
       clip: true
       color: "#111824"
 
-      // Pre-baked misty frosted alpine image: 1 opaque blit per frame (0 alpha overdraw!)
+      // Pre-baked misty frosted alpine image: PreserveAspectCrop avoids 2.56x stretch in landscape!
       Image {
         anchors.fill: parent
         source: "file://" + Quickshell.env("HOME") + "/.config/omarchy/themes/android-glass/backgrounds/alpine-blur-frosted.jpg"
-        fillMode: Image.Stretch
-        smooth: false
+        fillMode: Image.PreserveAspectCrop
+        sourceSize.width: Math.min(1280, Math.max(540, parent.width))
+        sourceSize.height: Math.min(1280, Math.max(540, parent.height))
+        smooth: true
         cache: true
-        asynchronous: false
+        asynchronous: true
       }
 
       // Delicate white Android gesture bar at the bottom of the drawer
@@ -934,7 +966,7 @@ Item {
 
         PointHandler {
           id: pullPoint
-          acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.TouchPad
+          acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus | PointerDevice.Mouse | PointerDevice.TouchPad
           // This touch may become a pull, it started on the grid, and the dy
           // (scene px, down positive) the pull counts from.
           property bool candidate: false
@@ -943,12 +975,12 @@ Item {
           onActiveChanged: {
             if (active) {
               var at = point.pressPosition
-              var onHeader = at.y < header.y + header.height
+              var onAsk = askRow.visible && at.y >= askRow.y && at.y < askRow.y + askRow.height
               var searchBottom = inputRow.y + inputRow.height
               onGrid = at.y >= grid.y && at.y < grid.y + grid.height
               base = 0
               root.pullMoved = false
-              candidate = root.opened && !root.homeSwipe && (at.y < inputRow.y || at.y >= searchBottom) && (!onGrid || !root.hasQuery)
+              candidate = root.opened && !root.homeSwipe && !onAsk && (at.y < inputRow.y || at.y >= searchBottom) && (!onGrid || !root.hasQuery)
               return
             }
             candidate = false
@@ -983,7 +1015,7 @@ Item {
         }
       }
 
-      // ---------- Header: the count
+      // ---------- Header: visible touch handle bar (44px touch target)
       Item {
         id: header
         objectName: "drawerHeader"
@@ -992,28 +1024,23 @@ Item {
         anchors.right: parent.right
         anchors.leftMargin: Style.spacing.panelPadding
         anchors.rightMargin: Style.spacing.panelPadding
-        height: 8
+        height: Math.max(28, Style.space(28))
       }
 
-      // ---------- The handle: a pill centred at the top, as the home pill
-      // is at the bottom over an app. A tap closes the drawer; a drag moves
-      // it down and back up with the finger (the pull above), and letting go
-      // closes it or springs back. The pill is small; its touch target is
-      // the header's full height (at least 44 px) and three targets wide.
       Item {
         id: handle
         objectName: "drawerHandle"
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         width: root.touch * 3
-        height: header.height
+        height: Math.max(root.touch, header.height)
 
         Rectangle {
           anchors.centerIn: parent
-          width: 0
-          height: 0
-          radius: height / 2
-          color: handleTap.pressed || root.pulling ? Commons.Color.accent : Util.alpha(root.foreground, 0.45)
+          width: Style.space(44)
+          height: 4
+          radius: 2
+          color: handleTap.pressed || root.pulling ? Commons.Color.accent : Util.alpha(root.foreground, 0.48)
         }
 
         TapHandler {
@@ -1129,7 +1156,7 @@ Item {
             textFormat: Text.PlainText
             text: root.hasAgent ? "Ask " + root.agentName : "Choose your agent"
             color: root.promptMode ? Commons.Color.menu.selectedText : root.foreground
-            font.family: Style.uiFont
+            font.family: root.uiFont
             font.pixelSize: Style.font.subtitle
             font.bold: true
             elide: Text.ElideRight
@@ -1140,7 +1167,7 @@ Item {
             textFormat: Text.PlainText
             text: root.query.trim()
             color: Qt.darker(root.foreground, 1.4)
-            font.family: Style.uiFont
+            font.family: root.uiFont
             font.pixelSize: Readable.px(Style.font.caption)
             elide: Text.ElideRight
           }
@@ -1204,7 +1231,7 @@ Item {
             textFormat: Text.PlainText
             text: root.promptMode ? "󰚩" : "󰍉"
             color: root.promptMode ? Commons.Color.accent : Qt.darker(root.foreground, 1.3)
-            font.family: Style.uiFont
+            font.family: root.uiFont
             font.pixelSize: 16
           }
           Text {
@@ -1457,9 +1484,9 @@ Item {
       horizontalAlignment: Text.AlignHCenter
       textFormat: Text.PlainText
       text: root.appLibrary && cell.entry ? root.appLibrary.entryName(cell.entry) : ""
-      color: cell.highlighted ? "#ffffff" : Qt.rgba(1, 1, 1, 0.78)
-      font.family: Style.uiFont
-      font.pixelSize: 11
+      color: cell.highlighted ? "#ffffff" : Qt.rgba(1, 1, 1, 0.88)
+      font.family: root.uiFont
+      font.pixelSize: Math.max(12, Style.font.caption)
       wrapMode: Text.Wrap
       maximumLineCount: 2
       elide: Text.ElideRight

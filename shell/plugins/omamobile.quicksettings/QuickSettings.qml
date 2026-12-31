@@ -263,7 +263,7 @@ Item {
   // status, icon and toggle(); details (a chevron and a page) or longPress
   // (related settings) come with openDetails().
   readonly property var backends: ({
-    "wifi": wifi, "bluetooth": bluetooth, "mobile-data": mobileData, "airplane": airplane,
+    "wifi": wifi, "bluetooth": bluetooth, "vpn": vpn, "mobile-data": mobileData, "airplane": airplane,
     "hotspot": hotspot, "dnd": dnd, "torch": torch, "rotation-lock": rotationLock,
     "location": location, "nfc": nfc, "battery-saver": batterySaver, "dark-theme": darkTheme,
     "night-light": nightLight, "stay-awake": stayAwake, "mic": mic, "screenshot": screenshot,
@@ -1068,10 +1068,17 @@ Item {
     }
   }
 
-  // Rotation lock over omamobile-autorotate (omamobile-sensors): it rotates
-  // the screen while the sensor proxy has an accelerometer, unless
-  // ~/.local/state/omamobile/rotation-lock exists. Turning the lock off also
-  // enables the service, so auto-rotate stays on after a reboot.
+  QtObject {
+    id: vpn
+    readonly property bool available: root.probedHas("vpn")
+    readonly property bool enabled: available && root.probedOn("vpn", "vpn")
+    readonly property string icon: enabled ? "󰒄" : "󰦞"
+    readonly property string status: !available ? "No VPN" : (root.probed.vpn_status || (enabled ? "Connected" : "Off"))
+    function toggle() { if (available) root.runTileAction("vpn", !enabled) }
+  }
+
+  // Rotation lock over legion-autorotate / omamobile-autorotate: stops the
+  // daemon when locked and starts/enables it when unlocked.
   QtObject {
     id: rotationLock
 
@@ -1087,8 +1094,8 @@ Item {
     function toggle() {
       if (!available || rotationWrite.running) return
       rotationWrite.command = enabled
-        ? ["sh", "-c", "rm -f \"$HOME/.local/state/omamobile/rotation-lock\"; systemctl --user enable --now omamobile-autorotate.service"]
-        : ["sh", "-c", "mkdir -p \"$HOME/.local/state/omamobile\" && touch \"$HOME/.local/state/omamobile/rotation-lock\""]
+        ? ["sh", "-c", "rm -f \"$HOME/.local/state/omamobile/rotation-lock\"; systemctl --user enable --now legion-autorotate.service 2>/dev/null || systemctl --user enable --now omamobile-autorotate.service 2>/dev/null || true"]
+        : ["sh", "-c", "mkdir -p \"$HOME/.local/state/omamobile\" && touch \"$HOME/.local/state/omamobile/rotation-lock\"; systemctl --user stop legion-autorotate.service omamobile-autorotate.service 2>/dev/null || true"]
       rotationWrite.running = true
     }
   }
@@ -1097,9 +1104,9 @@ Item {
     id: rotationRead
     // none: no accelerometer; locked: the lock file, or the service is off
     command: ["sh", "-c",
-      "busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null | grep -q true || { echo none; exit 0; }; "
+      "timeout 2 busctl get-property net.hadess.SensorProxy /net/hadess/SensorProxy net.hadess.SensorProxy HasAccelerometer 2>/dev/null | grep -q true || { echo none; exit 0; }; "
       + "[ -e \"$HOME/.local/state/omamobile/rotation-lock\" ] && { echo locked; exit 0; }; "
-      + "systemctl --user is-active --quiet omamobile-autorotate.service && echo auto || echo locked"]
+      + "(systemctl --user is-active --quiet legion-autorotate.service || systemctl --user is-active --quiet omamobile-autorotate.service) && echo auto || echo locked"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -1432,6 +1439,7 @@ Item {
   Behavior on reveal { NumberAnimation { id: revealAnimation; duration: Style.duration(220); easing.type: Easing.OutCubic } }
 
   readonly property color foreground: Commons.Color.popups.text
+  readonly property string uiFont: Style.uiFont ? Style.uiFont : "Adwaita Sans"
   readonly property int pad: 18
   readonly property int gap: Style.spacing.lg
   readonly property int tileHeight: Math.max(64, Style.space(68))
@@ -1467,6 +1475,9 @@ Item {
         anchors.fill: parent
         source: "file://" + Quickshell.env("HOME") + "/.config/omarchy/themes/android-glass/backgrounds/alpine-blur.jpg"
         fillMode: Image.PreserveAspectCrop
+        sourceSize.width: Math.min(1280, Math.max(540, parent.width))
+        sourceSize.height: Math.min(1280, Math.max(540, parent.height))
+        asynchronous: true
       }
       Rectangle {
         anchors.fill: parent
@@ -1552,7 +1563,7 @@ Item {
               textFormat: Text.PlainText
               text: "Edit tiles"
               color: root.foreground
-              font.family: Style.uiFont
+              font.family: root.uiFont
               font.pixelSize: Style.font.title
               font.bold: true
             }
@@ -1598,7 +1609,7 @@ Item {
                 textFormat: Text.PlainText
                 text: Qt.formatDateTime(clock.date, root.twelveHour ? "h:mm AP" : "HH:mm")
                 color: root.foreground
-                font.family: Style.uiFont
+                font.family: root.uiFont
                 font.pixelSize: Style.font.displayLarge
                 font.bold: true
               }
@@ -1607,7 +1618,7 @@ Item {
                 textFormat: Text.PlainText
                 text: Qt.formatDateTime(clock.date, "dddd, d MMMM")
                 color: Qt.darker(root.foreground, 1.4)
-                font.family: Style.uiFont
+                font.family: root.uiFont
                 font.pixelSize: Style.font.body
               }
             }
@@ -1623,7 +1634,7 @@ Item {
                 ? (root.battery.state === UPowerDeviceState.Charging ? "󰂄 " : "󰁹 ") + Math.round(root.battery.percentage * 100) + "%"
                 : ""
               color: root.foreground
-              font.family: Style.uiFont
+              font.family: root.uiFont
               font.pixelSize: Style.font.title
             }
 
@@ -1648,16 +1659,21 @@ Item {
             SliderRow {
               width: parent.width
               icon: "󰃠"
+              minValue: 0.02
               value: brightness.percent / 100
               available: brightness.available
+              unavailableText: "No backlight"
               onMoved: function(value) { brightness.set(value) }
             }
             SliderRow {
               visible: root.expanded
               width: parent.width
               icon: audio.icon
+              minValue: 0.0
               value: audio.volume
+              muted: audio.muted
               available: audio.available
+              unavailableText: "No audio output"
               onMoved: function(value) { audio.setVolume(value) }
               onIconClicked: audio.toggleMute()
             }
@@ -1726,7 +1742,7 @@ Item {
                 textFormat: Text.PlainText
                 text: "No tiles. Tap 󰏫 to add some."
                 color: Qt.darker(root.foreground, 1.4)
-                font.family: Style.uiFont
+                font.family: root.uiFont
                 font.pixelSize: Style.font.body
               }
             }
@@ -1785,7 +1801,7 @@ Item {
                 textFormat: Text.PlainText
                 text: "Tap a tile to remove it. Hold and drag to move it."
                 color: Qt.darker(root.foreground, 1.4)
-                font.family: Style.uiFont
+                font.family: root.uiFont
                 font.pixelSize: Readable.px(Style.font.caption)
                 wrapMode: Text.WordWrap
               }
@@ -1832,7 +1848,7 @@ Item {
                   textFormat: Text.PlainText
                   text: "No tiles on the sheet"
                   color: Qt.darker(root.foreground, 1.4)
-                  font.family: Style.uiFont
+                  font.family: root.uiFont
                   font.pixelSize: Style.font.body
                 }
 
@@ -1882,7 +1898,7 @@ Item {
                 textFormat: Text.PlainText
                 text: "Add tiles"
                 color: root.foreground
-                font.family: Style.uiFont
+                font.family: root.uiFont
                 font.pixelSize: Style.font.subtitle
                 font.bold: true
               }
@@ -1892,7 +1908,7 @@ Item {
                 textFormat: Text.PlainText
                 text: "Every tile is on the sheet"
                 color: Qt.darker(root.foreground, 1.4)
-                font.family: Style.uiFont
+                font.family: root.uiFont
                 font.pixelSize: Readable.px(Style.font.caption)
               }
 
@@ -1997,14 +2013,22 @@ Item {
       y: shadeTop
       width: root.wide ? window.width - Style.gapsOut - x : sheet.width
       height: Math.min(natural, room)
+      clip: true
       opacity: root.reveal
       color: Qt.rgba(0.09, 0.13, 0.19, 0.72)
       borderSpec: Border.flat(Qt.rgba(1, 1, 1, 0.09), 1)
       radius: 28
       padding: root.pad
 
-      // Taps on the card stay off the scrim, which would close the sheet.
-      MouseArea { anchors.fill: parent }
+      // Taps stay off the scrim, and an upward swipe on empty shade space dismisses the sheet.
+      MouseArea {
+        anchors.fill: parent
+        property real startY: 0
+        onPressed: function(mouse) { startY = mouse.y }
+        onReleased: function(mouse) {
+          if (mouse.y - startY < -Style.space(60)) root.dismiss()
+        }
+      }
 
       Column {
         id: shadeColumn
@@ -2039,7 +2063,7 @@ Item {
             textFormat: Text.PlainText
             text: NotificationsModel.title(root.notifications.length)
             color: root.foreground
-            font.family: Style.uiFont
+            font.family: root.uiFont
             font.pixelSize: Style.font.subtitle
             font.bold: true
             elide: Text.ElideRight
@@ -2064,7 +2088,8 @@ Item {
           id: shadeEmpty
           visible: root.notifications.length === 0
           width: parent.width
-          height: 150
+          implicitHeight: 140
+          height: implicitHeight
           Column {
             anchors.centerIn: parent
             spacing: 8
@@ -2084,7 +2109,7 @@ Item {
               anchors.horizontalCenter: parent.horizontalCenter
               text: "No notifications"
               color: Qt.rgba(1, 1, 1, 0.85)
-              font.family: Style.uiFont
+              font.family: root.uiFont
               font.pixelSize: 13
               font.weight: Font.Medium
             }

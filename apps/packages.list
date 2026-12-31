@@ -1,5 +1,6 @@
-# Core packages installed from [omamobile], [omarchy], and Arch Linux ARM [extra]
+# Core shell & Wayland stack ([omamobile], [omarchy], Arch Linux ARM [extra])
 hyprland
+hyprsunset
 omarchy
 omarchy-settings
 omamobile-omarchy
@@ -12,10 +13,47 @@ slurp
 foot
 squeekboard
 wtype
+wl-clipboard
+libnotify
 jq
 python
+rsync
 imagemagick
 qt6-imageformats
+
+# Touch-friendly daily tablet applications
+chromium
+mpv
+mpv-mpris
+evince
+gnome-text-editor
+gnome-calculator
+gnome-clocks
+file-roller
+unzip
+p7zip
+
+# Fonts (UI sans, Nerd glyphs, Emoji, CJK, generic sans/serif fallback)
+adwaita-fonts
 ttf-jetbrains-mono-nerd
+ttf-liberation
 noto-fonts
 noto-fonts-emoji
+noto-fonts-cjk
+
+# Tablet hardware, connectivity, audio, storage & security (TB320FC / SM8475)
+mesa
+vulkan-freedreno
+bluez-utils
+iio-sensor-proxy
+power-profiles-daemon
+upower
+alsa-utils
+usbutils
+exfatprogs
+dosfstools
+ntfs-3g
+gvfs-mtp
+ufw
+tailscale
+wireguard-tools

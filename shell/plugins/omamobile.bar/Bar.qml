@@ -42,6 +42,7 @@ Item {
   readonly property string position: "top"
   readonly property bool vertical: false
   readonly property string fontFamily: Style.font.family
+  readonly property string uiFont: Style.uiFont ? Style.uiFont : "Adwaita Sans"
   // A phone status bar is a touch target, and the Pixel's camera cutout sits
   // in it, so it is never thinner than 44 logical px.
   readonly property int barSize: Math.max(44, Style.bar.sizeHorizontal)
@@ -137,8 +138,18 @@ Item {
     onExited: { root.cell = null; if (root.showCell) cellRestart.restart() }
   }
   Timer { id: cellRestart; interval: 5000; onTriggered: if (root.showCell) cellWatch.running = true }
-  onShowCellChanged: { if (!showCell) cellRestart.stop(); cellWatch.running = showCell }
-  Component.onCompleted: cellWatch.running = showCell
+  onShowCellChanged: {
+    if (!showCell) {
+      cellRestart.stop()
+      callRestart.stop()
+    }
+    cellWatch.running = showCell
+    callWatch.running = showCell
+  }
+  Component.onCompleted: {
+    cellWatch.running = showCell
+    callWatch.running = showCell
+  }
 
   // A call in progress: a chip with its time beside the clock. omatel's
   // agent through bin/omamobile-call-watch --observe (the call card runs
@@ -150,11 +161,11 @@ Item {
   Process {
     id: callWatch
     command: ["omamobile-call-watch", "--observe"]
-    running: true
+    running: false
     stdout: SplitParser { onRead: function(line) { root.callLine = String(line) } }
-    onExited: { root.callLine = ""; callRestart.restart() }
+    onExited: { root.callLine = ""; if (root.showCell) callRestart.restart() }
   }
-  Timer { id: callRestart; interval: 5000; onTriggered: callWatch.running = true }
+  Timer { id: callRestart; interval: 5000; onTriggered: if (root.showCell) callWatch.running = true }
   Timer {
     interval: 1000
     repeat: true
@@ -351,69 +362,38 @@ Item {
       WlrLayershell.namespace: "omarchy-bar"
       WlrLayershell.layer: WlrLayer.Top
 
+      // Subtle top gradient scrim so white status text stays readable over
+      // bright wallpapers (e.g. alpine snow/sky) without looking opaque.
+      Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+          GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.42) }
+          GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.0) }
+        }
+      }
+
       // Above the strip's touch area (below), so the call chip takes its
       // own taps; nothing else in here handles touches, so the rest still
       // reaches the pull-down.
       Item {
         z: 1
         anchors.fill: parent
-        anchors.leftMargin: 18
-        anchors.rightMargin: 18
+        anchors.leftMargin: root.insetLeft
+        anchors.rightMargin: root.insetRight
 
         Text {
           id: clockText
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
-          text: Qt.formatDateTime(clock.date, "h:mm")
-          color: "#ffffff"
-          font.family: Style.uiFont
-          font.pixelSize: 13
+          text: Qt.formatDateTime(clock.date, root.clockFormat)
+          color: root.foreground
+          style: Text.Outline
+          styleColor: Qt.rgba(0, 0, 0, 0.35)
+          font.family: root.uiFont
+          font.pixelSize: Math.max(13, Style.font.body)
           font.weight: Font.DemiBold
           font.letterSpacing: 0.2
-        }
-
-        Row {
-          id: androidStatusCluster
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: 8
-          visible: !root.hasBattery
-
-          Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "󰤨"
-            color: "#ffffff"
-            font.family: Style.font.family
-            font.pixelSize: 15
-          }
-
-          // Exact Android green charging battery pill from user's Legion Tab!
-          Row {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-            Rectangle {
-              width: 24
-              height: 12
-              radius: 3
-              color: Qt.rgba(1, 1, 1, 0.24)
-              Rectangle {
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: Math.round(parent.width * 0.86)
-                radius: 3
-                color: "#22C55E"
-              }
-            }
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              text: "󱐋"
-              color: "#ffffff"
-              font.family: Style.font.family
-              font.pixelSize: 12
-            }
-          }
         }
 
 
@@ -502,8 +482,8 @@ Item {
             anchors.centerIn: parent
             textFormat: Text.PlainText
             text: String(root.unread)
-            color: "transparent"
-            font.family: root.fontFamily
+            color: "#09162b"
+            font.family: root.uiFont
             font.pixelSize: Style.font.body
             font.bold: true
           }
@@ -512,7 +492,6 @@ Item {
         Row {
           id: status
           anchors.right: parent.right
-          visible: root.hasBattery
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.spacing.xl
 
@@ -544,8 +523,8 @@ Item {
             // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
             MouseArea {
               anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
+              anchors.leftMargin: -Style.space(4)
+              anchors.rightMargin: -Style.space(4)
               enabled: root.cardsOnTap
               property real pressY: 0
               property bool pulled: false
@@ -596,8 +575,8 @@ Item {
             // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
             MouseArea {
               anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
+              anchors.leftMargin: -Style.space(4)
+              anchors.rightMargin: -Style.space(4)
               enabled: root.cardsOnTap
               property real pressY: 0
               property bool pulled: false
@@ -636,8 +615,8 @@ Item {
             // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
             MouseArea {
               anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
+              anchors.leftMargin: -Style.space(4)
+              anchors.rightMargin: -Style.space(4)
               enabled: root.cardsOnTap
               property real pressY: 0
               property bool pulled: false
@@ -688,8 +667,8 @@ Item {
             // With bar.cardsOnTap, a tap opens the card; a pull opens quick settings.
             MouseArea {
               anchors.fill: parent
-              anchors.leftMargin: -Style.space(8)
-              anchors.rightMargin: -Style.space(8)
+              anchors.leftMargin: -Style.space(4)
+              anchors.rightMargin: -Style.space(4)
               enabled: root.cardsOnTap
               property real pressY: 0
               property bool pulled: false

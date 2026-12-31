@@ -11,8 +11,14 @@ remove:X.desktop
 remove:YouTube.desktop
 remove:Zoom.desktop
 
-# Hide system-level non-tablet / cellular / container entries via Hidden=true overrides
+# Hide system-level non-tablet / cellular / container / dev-clutter entries via Hidden=true overrides
 hide:x11vnc.desktop
 hide:org.omamobile.Phone.desktop
 hide:org.omamobile.Messages.desktop
 hide:org.omamobile.Contacts.desktop
+hide:qv4l2.desktop
+hide:qvidcap.desktop
+hide:foot-server.desktop
+hide:footclient.desktop
+hide:vim.desktop
+hide:uuctl.desktop

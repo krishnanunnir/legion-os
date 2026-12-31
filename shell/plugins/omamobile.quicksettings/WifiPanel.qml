@@ -131,6 +131,17 @@ Item {
     if (wifiOn && opened) rescan()
   }
 
+  property bool captivePortal: false
+
+  Process {
+    id: portalCheck
+    command: ["sh", "-c", "timeout 3 nmcli networking connectivity 2>/dev/null || echo unknown"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.captivePortal = String(text || "").trim() === "portal"
+    }
+  }
+
   function syncRows(force) {
     if (!opened) return
     if (holdSync && !force) return
@@ -139,7 +150,16 @@ Item {
     if (rows.connected) visible.push(rows.connected)
     savedRows = WifiModel.savedOutOfRange(savedProfiles, visible)
     var next = WifiModel.listEntries(rows, savedRows, wifiOn)
-    if (!WifiModel.sameRows(next, entries)) entries = next
+    if (!WifiModel.sameRows(next, entries)) {
+      var prevY = list.contentY
+      entries = next
+      Qt.callLater(function() {
+        var maxY = Math.max(0, list.contentHeight - list.height)
+        list.contentY = Math.max(0, Math.min(prevY, maxY))
+      })
+    }
+    if (rows.connected && !portalCheck.running) portalCheck.running = true
+    else if (!rows.connected) root.captivePortal = false
     checkAction()
   }
 
@@ -607,11 +627,48 @@ Item {
           wrapMode: Text.Wrap
         }
 
+        // ---------- Captive portal sign-in banner (hotel/cafe/airport Wi-Fi)
+        BorderSurface {
+          id: portalBanner
+          visible: root.wifiOn && root.captivePortal
+          anchors.top: banner.bottom
+          anchors.topMargin: visible ? Style.spacing.md : 0
+          anchors.left: parent.left
+          anchors.right: parent.right
+          height: visible ? Math.max(48, portalRow.implicitHeight + Style.spacing.lg * 2) : 0
+          radius: Style.cornerRadius
+          color: Util.alpha(Commons.Color.accent, 0.18)
+          borderSpec: Border.flat(Commons.Color.accent, 1)
+
+          Row {
+            id: portalRow
+            anchors.fill: parent
+            anchors.margins: Style.spacing.lg
+            spacing: Style.spacing.md
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "󰖟  Sign in to Wi-Fi network"
+              color: root.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+              font.bold: true
+            }
+          }
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              Quickshell.execDetached(["sh", "-c", "xdg-open http://detectportal.firefox.com/canonical.html || chromium http://detectportal.firefox.com/canonical.html"])
+              root.close()
+            }
+          }
+        }
+
         // ---------- Networks
         ListView {
           id: list
           visible: root.wifiOn
-          anchors.top: banner.bottom
+          anchors.top: portalBanner.visible ? portalBanner.bottom : banner.bottom
           anchors.topMargin: Style.spacing.lg
           anchors.left: parent.left
           anchors.right: parent.right
@@ -781,7 +838,7 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: parent.bottom
-          height: sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset
+          height: Math.min(sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset, Math.max(160, parent.height - Style.space(24)))
           color: Commons.Color.popups.background
           borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
           radius: Style.cornerRadius
@@ -789,13 +846,21 @@ Item {
 
           MouseArea { anchors.fill: parent }
 
-          Column {
-            id: sheetContent
+          Flickable {
             anchors.fill: parent
             anchors.topMargin: sheetCard.contentTopInset
             anchors.rightMargin: sheetCard.contentRightInset
             anchors.bottomMargin: sheetCard.contentBottomInset
             anchors.leftMargin: sheetCard.contentLeftInset
+            contentWidth: width
+            contentHeight: sheetContent.implicitHeight
+            interactive: contentHeight > height + 1
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+          Column {
+            id: sheetContent
+            width: parent.width
             spacing: Style.spacing.xxl
 
             Text {
@@ -897,6 +962,7 @@ Item {
               label: "Cancel"
               onTapped: root.cancelSheet()
             }
+          }
           }
         }
       }

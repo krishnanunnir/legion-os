@@ -30,10 +30,51 @@ QtObject {
     const a = host.approvalOf(widget)
     return !!a && a.network === true
   }
-  // Whether a command reaches the network (curl, wget, ...): then it waits
-  // for the internet to be turned on.
+  function normalizePath(path) {
+    var s = String(path || "").trim()
+    if (!s) return ""
+    if (s.indexOf("~/") === 0) s = Quickshell.env("HOME") + s.slice(1)
+    if (s.indexOf("\0") >= 0) return ""
+    var parts = s.split("/")
+    var out = []
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i]
+      if (part === "" || part === ".") continue
+      if (part === "..") return ""
+      out.push(part)
+    }
+    return "/" + out.join("/")
+  }
+  function fileAllowed(widget, path) {
+    const a = host.approvalOf(widget)
+    if (!a) return false
+    const norm = host.normalizePath(path)
+    if (!norm) return false
+    const allowed = a.files || []
+    for (var i = 0; i < allowed.length; i++) {
+      if (host.normalizePath(allowed[i]) === norm) return true
+    }
+    return false
+  }
+  function hostAllowed(widget, url) {
+    const a = host.approvalOf(widget)
+    if (!a || a.network !== true) return false
+    const m = /^https?:\/\/([^\/:?#]+)/i.exec(String(url || ""))
+    if (!m) return false
+    const hosts = a.hosts || []
+    if (hosts.length === 0) return true
+    const target = m[1].toLowerCase()
+    for (var i = 0; i < hosts.length; i++) {
+      if (String(hosts[i]).toLowerCase() === target) return true
+    }
+    return false
+  }
+  // Whether a command reaches the network (curl, wget, interpreters with sockets, ...):
+  // then it waits for the internet to be turned on.
   function usesNetwork(command) {
-    return Phone.capabilities({ commands: [String(command)], requires: {} }).network
+    const s = String(command || "")
+    if (/\b(python3?|node|perl|ruby|php|nc|ncat|socat|telnet|ssh|scp|rsync|ftp|sftp|dig|nslookup|ping)\b/.test(s)) return true
+    return Phone.capabilities({ commands: [s], requires: {} }).network
   }
 
   // The phone's minimum intervals (plan §3.3).
@@ -45,10 +86,13 @@ QtObject {
 
   function runSource(widget, spec, arg, headers, done) {
     if (spec.kind === "http") {
-      if (!host.networkAllowed(widget)) { done({ error: "the internet is off for this widget" }); return }
+      if (!host.hostAllowed(widget, arg)) { done({ error: "host not approved for this widget" }); return }
       return host.get(arg, headers, Phone.sourceLimits(spec, false).timeout, spec, done)
     }
-    if (spec.kind === "file") { host.readFile(arg, done); return }
+    if (spec.kind === "file") {
+      if (!host.fileAllowed(widget, arg)) { done({ error: "file not approved for this widget" }); return }
+      host.readFile(arg, done); return
+    }
     if (spec.kind === "cmd") {
       if (host.usesNetwork(arg) && !host.networkAllowed(widget)) { done({ error: "the internet is off for this widget" }); return }
       return host.command(widget, arg, Phone.sourceLimits(spec, false).timeout, done)
@@ -136,7 +180,8 @@ QtObject {
   // file(...): read now and again whenever it changes (inotify through
   // FileView), at most 1 MB.
   function watch(widget, spec, path, onText) {
-    const p = String(path).indexOf("~/") === 0 ? Quickshell.env("HOME") + String(path).slice(1) : String(path)
+    if (!host.fileAllowed(widget, path)) { widget.report(spec.name + ": file not approved for this widget"); return null }
+    const p = host.normalizePath(path)
     const view = watchComponent.createObject(host, { path: p })
     view.changedText = function(t) { onText(String(t).slice(0, Phone.LIMITS.bodyBytes)) }
     return { stop: function() { view.destroy() } }

@@ -46,18 +46,45 @@ Item {
   property string failure: ""
   readonly property string requestKey: configured && coords ? [coords.latitude, coords.longitude, config.units].join(",") : ""
 
+  property var activeRequest: null
+
+  Timer {
+    id: weatherTimeout
+    interval: 15000
+    repeat: false
+    onTriggered: {
+      if (!widget.activeRequest) return
+      var req = widget.activeRequest
+      widget.activeRequest = null
+      try { req.abort() } catch (e) { }
+      widget.failure = "Weather timed out"
+    }
+  }
+
   function refresh(force) {
     now = Date.now()
     if (!configured || !coords) return
     var c = home ? home.widgetCache(entry.id) : null
     if (!force && HomeModel.weatherFresh(c, requestKey, now)) { reading = c; return }
+    if (activeRequest) {
+      if (!force) return
+      try { activeRequest.abort() } catch (e) { }
+      activeRequest = null
+    }
     var key = requestKey
     var xhr = new XMLHttpRequest()
+    activeRequest = xhr
+    weatherTimeout.restart()
     xhr.onreadystatechange = function() {
       if (xhr.readyState !== XMLHttpRequest.DONE) return
+      if (widget.activeRequest === xhr) {
+        widget.activeRequest = null
+        weatherTimeout.stop()
+      }
       // The place or unit changed meanwhile: that has its own request.
       if (key !== widget.requestKey) return
-      var parsed = xhr.status === 200 ? HomeModel.parseForecast(xhr.responseText) : null
+      var raw = String(xhr.responseText || "")
+      var parsed = (xhr.status === 200 && raw.length <= 262144) ? HomeModel.parseForecast(raw) : null
       if (!parsed) { widget.failure = "Weather unavailable"; return }
       widget.failure = ""
       widget.now = Date.now()
@@ -66,6 +93,14 @@ Item {
     }
     xhr.open("GET", HomeModel.forecastUrl(coords.latitude, coords.longitude, config.units))
     xhr.send()
+  }
+
+  Component.onDestruction: {
+    weatherTimeout.stop()
+    if (activeRequest) {
+      try { activeRequest.abort() } catch (e) { }
+      activeRequest = null
+    }
   }
 
   onRequestKeyChanged: { failure = ""; refresh(false) }

@@ -21,7 +21,7 @@ countdown = "#a8c7fa"
 
 [menu]
 background = "#141e2c"
-background-alpha = 0.56
+background-alpha = 0.78
 text = "#f1f5fb"
 border = "#ffffff"
 border-alpha = 0.0

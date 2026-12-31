@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import "NotificationsModel.js" as NotificationsModel
@@ -33,6 +34,18 @@ Item {
   // 1 in the list; down to 0 as the gap closes after a swipe away.
   property real fold: 1
   readonly property bool swiping: swipeHandler.active || swipeAnimation.running || dismissing
+
+  property bool expandedBody: false
+  property bool copiedFlash: false
+  Timer { id: copiedTimer; interval: 1400; onTriggered: row.copiedFlash = false }
+
+  function copyText() {
+    var parts = [row.entry.summary || "", row.entry.body || ""].filter(function(s) { return !!s })
+    if (parts.length === 0) return
+    Quickshell.execDetached(["wl-copy", "--", parts.join("\n")])
+    copiedFlash = true
+    copiedTimer.restart()
+  }
 
   readonly property real naturalHeight: Math.max(44, rowText.implicitHeight + Style.spacing.md * 2)
   height: naturalHeight * fold
@@ -112,24 +125,28 @@ Item {
         visible: text !== ""
         width: parent.width
         textFormat: Text.PlainText
-        text: row.entry.body || ""
-        color: row.foreground
+        text: row.copiedFlash ? "Copied to clipboard" : (row.entry.body || "")
+        color: row.copiedFlash ? Commons.Color.accent : row.foreground
         font.family: Style.font.family
         font.pixelSize: Style.font.body
         wrapMode: Text.Wrap
-        maximumLineCount: 2
+        maximumLineCount: row.expandedBody ? 8 : 2
         elide: Text.ElideRight
       }
     }
   }
 
-  // A tap, not a drag: the tap is cancelled once the finger moves past the
-  // threshold, and the swipe or the list's scroll takes over.
+  // Tap opens actionable notification or expands body; long-press copies text!
   TapHandler {
     id: rowTap
-    enabled: row.actionable && !row.dismissing
+    enabled: !row.dismissing
     gesturePolicy: TapHandler.DragThreshold
-    onTapped: if (row.host) row.host.openNotification(row.entry)
+    longPressThreshold: 0.45
+    onTapped: {
+      if (row.actionable && row.host) row.host.openNotification(row.entry)
+      else row.expandedBody = !row.expandedBody
+    }
+    onLongPressed: row.copyText()
   }
 
   HoverHandler {

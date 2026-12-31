@@ -33,11 +33,30 @@ case $tile in
     # NetworkManager makes (or reuses) a connection named "Hotspot" with a
     # generated password; the Wi-Fi client link drops while it is up.
     if [ "$want" = on ]; then
-      nmcli radio wifi on
-      exec nmcli device wifi hotspot con-name Hotspot
+      # Respect airplane mode: refuse to silently unblock radios while airplane is active.
+      if [ -f "$state_dir/airplane-restore" ]; then
+        echo "tile-action.sh: turn off airplane mode before enabling hotspot" >&2
+        exit 1
+      fi
+      timeout 5 nmcli radio wifi on
+      exec timeout 10 nmcli device wifi hotspot con-name Hotspot
     else
-      exec nmcli connection down Hotspot
+      exec timeout 5 nmcli connection down Hotspot
     fi
+    ;;
+  vpn)
+    if command -v tailscale >/dev/null 2>&1; then
+      if [ "$want" = on ]; then exec timeout 10 tailscale up; else exec timeout 10 tailscale down; fi
+    elif command -v nmcli >/dev/null 2>&1; then
+      if [ "$want" = on ]; then
+        vpn_con=$(timeout 3 nmcli -t -f NAME,TYPE connection show | awk -F: '$2=="vpn" || $2=="wireguard" {print $1; exit}')
+        [ -n "$vpn_con" ] && exec timeout 10 nmcli connection up "$vpn_con"
+      else
+        vpn_con=$(timeout 3 nmcli -t -f NAME,TYPE connection show --active | awk -F: '$2=="vpn" || $2=="wireguard" {print $1; exit}')
+        [ -n "$vpn_con" ] && exec timeout 10 nmcli connection down "$vpn_con"
+      fi
+    fi
+    exit 1
     ;;
   battery-saver)
     # Through Omarchy's setter, which remembers the choice for AC or battery.

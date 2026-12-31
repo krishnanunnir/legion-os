@@ -57,6 +57,29 @@ else
   echo "hotspot=none"
 fi
 
+# vpn (Tailscale or NetworkManager WireGuard/VPN)
+if have tailscale; then
+  ts_state=$(t tailscale status --json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("BackendState",""))' 2>/dev/null || true)
+  case "$ts_state" in
+    Running) echo "vpn=on"; echo "vpn_status=Tailscale" ;;
+    Stopped|NeedsLogin) echo "vpn=off"; echo "vpn_status=Tailscale off" ;;
+    *) echo "vpn=off"; echo "vpn_status=Off" ;;
+  esac
+elif have nmcli; then
+  vpn_name=$(t nmcli -t -f NAME,TYPE connection show --active | awk -F: '$2=="vpn" || $2=="wireguard" {print $1; exit}')
+  if [ -n "$vpn_name" ]; then
+    echo "vpn=on"
+    echo "vpn_status=$vpn_name"
+  elif t nmcli -t -f TYPE connection show | grep -Eq '^(vpn|wireguard)$'; then
+    echo "vpn=off"
+    echo "vpn_status=Off"
+  else
+    echo "vpn=none"
+  fi
+else
+  echo "vpn=none"
+fi
+
 # powerprofile
 profile=$(have powerprofilesctl && t powerprofilesctl get)
 echo "powerprofile=${profile:-none}"
@@ -170,7 +193,7 @@ else
   # switch that turns it back on, so the tile keeps its chevron.
   switch=${OMAMOBILE_MODEM_SWITCH:-/usr/lib/omamobile-vendor/omamobile-modem-switch}
   if [ -x "$switch" ] && have python3 &&
-     "$switch" status 2>/dev/null | python3 -I -c '
+     t "$switch" status | python3 -I -c '
 import json, sys
 try:
     s = json.load(sys.stdin)
