@@ -1,0 +1,92 @@
+#!/bin/bash
+set -euo pipefail
+
+export HOME=/home/oma
+export USER=oma
+export XDG_RUNTIME_DIR=/run/user/1000
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=niri
+export OMARCHY_PATH=/usr/share/omarchy
+
+# Software GL (llvmpipe) + Qt software backend (explicitly supported by Omamobile patches 0045/0046)
+export LIBGL_ALWAYS_SOFTWARE=1
+export GALLIUM_DRIVER=llvmpipe
+export MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
+export QT_QPA_PLATFORM=wayland
+export QT_QUICK_BACKEND=software
+export QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000
+export GDK_BACKEND=wayland
+
+# Lenovo Legion Tab Gen 2 (TB320FC) exact 16:10 aspect ratio:
+# Portrait: 800x1280 @ scale 1.5 (533x853 logical px, mirrors 1600x2560 @ 3x)
+# Landscape: 1280x800 @ scale 1.25 (1024x640 logical px, mirrors 2560x1600 @ 2.5x)
+EMU_W="${EMU_W:-540}"
+EMU_H="${EMU_H:-864}"
+EMU_SCALE="${EMU_SCALE:-1.0}"
+EMU_THEME="${EMU_THEME:-catppuccin}"
+
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.config/omarchy/themes" "$HOME/.config/niri" "$HOME/.local/state/omarchy" "$HOME/.cache"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+exec dbus-run-session -- bash -lc '
+  # 1. Seed Omarchy config, theme, wallpaper, and Omamobile shell profile
+  if [ -d "$OMARCHY_PATH/config" ] && [ ! -f "$HOME/.config/omarchy/shell.json" ]; then
+    cp -rn "$OMARCHY_PATH/config/." "$HOME/.config/" 2>/dev/null || true
+  fi
+  omarchy-theme-set "'"$EMU_THEME"'" >/tmp/theme-set.log 2>&1 || true
+  omamobile-setup-user >/tmp/setup-user.log 2>&1 || true
+
+  # Ensure current background symlink exists
+  if [ ! -e "$HOME/.local/state/omarchy/current/background" ]; then
+    BG_CAND=$(find "$HOME/.local/state/omarchy/current/theme/backgrounds" "$OMARCHY_PATH/themes" -type f \( -name "*.jpg" -o -name "*.png" -o -name "*.webp" \) 2>/dev/null | head -n1 || true)
+    if [ -n "$BG_CAND" ]; then
+      mkdir -p "$HOME/.local/state/omarchy/current"
+      ln -sf "$BG_CAND" "$HOME/.local/state/omarchy/current/background"
+    fi
+  fi
+
+  # 2. Clean Niri config sized for Legion Tab Gen 2 (no hotkey popup, clean fullscreen/maximized touch windows)
+  cat >"$HOME/.config/niri/config.kdl" <<KDL
+hotkey-overlay {
+    skip-at-startup
+}
+prefer-no-csd
+layout {
+    gaps 0
+    default-column-width { proportion 1.0; }
+    focus-ring { off; }
+    border { off; }
+}
+output "winit" {
+    scale ${EMU_SCALE}
+}
+window-rule {
+    open-maximized true
+}
+KDL
+
+  # 3. Start Xvfb at exact requested resolution + x11vnc on :5900 for interactive viewing
+  Xvfb :99 -screen 0 "${EMU_W}x${EMU_H}x24" -ac >/tmp/xvfb.log 2>&1 &
+  sleep 1
+  env -u WAYLAND_DISPLAY x11vnc -display :99 -clip "${EMU_W}x${EMU_H}+0+0" -rfbport 5900 -forever -shared -passwd oma -defer 0 -wait 5 -noxdamage -bg -o /tmp/x11vnc.log || true
+
+  # 4. Start Niri Wayland compositor filling the Xvfb screen
+  WINIT_X11_SCALE_FACTOR=1 DISPLAY=:99 niri >/tmp/niri.log 2>&1 &
+  NIRI_PID=$!
+  for i in $(seq 1 30); do
+    [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break
+    sleep 0.25
+  done
+  export WAYLAND_DISPLAY=wayland-1
+  NIRI_SOCK=$(ls "$XDG_RUNTIME_DIR"/niri.*.sock 2>/dev/null | head -n1 || true)
+  [ -n "$NIRI_SOCK" ] && export NIRI_SOCKET="$NIRI_SOCK"
+
+  # 5. Launch Omarchy + Omamobile shell (Quickshell)
+  BG=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
+  echo "[emu] Launching Omamobile shell (theme='"$EMU_THEME"', bg=$BG, ${EMU_W}x${EMU_H} @ ${EMU_SCALE}x)..."
+  OMARCHY_STARTUP_BACKGROUND="$BG" QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 \
+    quickshell -n -p "$OMARCHY_PATH/shell" >/tmp/omarchy-shell.log 2>&1 &
+
+  echo "[emu] READY! Connect via VNC at vnc://127.0.0.1:5900"
+  wait $NIRI_PID
+'

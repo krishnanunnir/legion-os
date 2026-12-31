@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "tiles": [
+    "wifi",
+    "bluetooth",
+    "dnd",
+    "dark-theme",
+    "rotation-lock",
+    "night-light",
+    "screenshot",
+    "stay-awake"
+  ]
+}

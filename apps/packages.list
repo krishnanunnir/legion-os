@@ -1,0 +1,21 @@
+# Core packages installed from [omamobile], [omarchy], and Arch Linux ARM [extra]
+hyprland
+omarchy
+omarchy-settings
+omamobile-omarchy
+omamobile-shell
+omamobile-apps
+omamobile-mirror
+wayvnc
+grim
+slurp
+foot
+squeekboard
+wtype
+jq
+python
+imagemagick
+qt6-imageformats
+ttf-jetbrains-mono-nerd
+noto-fonts
+noto-fonts-emoji

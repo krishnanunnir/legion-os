@@ -1,0 +1,48 @@
+[bar]
+background = "#000000"
+background-alpha = 0.0
+text = "#ffffff"
+active = "#a8c7fa"
+
+[popups]
+background = "#16202e"
+background-alpha = 0.90
+text = "#f1f5fb"
+border = "#ffffff"
+border-alpha = 0.08
+
+[notifications]
+background = "#16202e"
+background-alpha = 0.90
+text = "#f1f5fb"
+border = "#ffffff"
+border-alpha = 0.08
+countdown = "#a8c7fa"
+
+[menu]
+background = "#141e2c"
+background-alpha = 0.56
+text = "#f1f5fb"
+border = "#ffffff"
+border-alpha = 0.0
+scrim = "#0a1019"
+scrim-alpha = 0.65
+selected-background = "#ffffff"
+selected-background-alpha = 0.14
+selected-text = "#ffffff"
+selected-border = "#ffffff"
+selected-border-alpha = 0.0
+
+[style]
+normal-border-width = 0
+hover-cursor-border-width = 0
+selected-border-width = 0
+focus-border-width = 0
+normal-fill-alpha = 0.10
+hover-cursor-fill-alpha = 0.15
+selected-fill-alpha = 0.22
+pressed-fill-alpha = 0.26
+normal-border-alpha = 0.08
+
+[font]
+base-size = 12

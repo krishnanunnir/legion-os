@@ -1,0 +1,18 @@
+# Remove user-level Omarchy webapp bloat (~/.local/share/applications/)
+remove:Basecamp.desktop
+remove:HEY.desktop
+remove:Discord.desktop
+remove:Google Contacts.desktop
+remove:Google Maps.desktop
+remove:Google Messages.desktop
+remove:Google Photos.desktop
+remove:WhatsApp.desktop
+remove:X.desktop
+remove:YouTube.desktop
+remove:Zoom.desktop
+
+# Hide system-level non-tablet / cellular / container entries via Hidden=true overrides
+hide:x11vnc.desktop
+hide:org.omamobile.Phone.desktop
+hide:org.omamobile.Messages.desktop
+hide:org.omamobile.Contacts.desktop

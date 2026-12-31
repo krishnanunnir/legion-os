@@ -1,0 +1,9 @@
+.DS_Store
+.local/
+*.log
+emu/*.tar.gz
+emu/shots/
+device/asphalt/upstream-kernel/
+device/asphalt/out/
+device/asphalt/blobs/
+device/asphalt/backups/
