@@ -1,0 +1,7 @@
+{
+  "id": "android-glass",
+  "name": "Android Glass",
+  "tagline": "Misty alpine dark glass with sky-blue accents",
+  "mode": "dark",
+  "swatches": ["#141e2c", "#1e344d", "#a8c7fa", "#f1f5fb"]
+}

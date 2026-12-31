@@ -1,0 +1,11 @@
+{
+  "schema": "vela-card-1",
+  "id": "system-stats",
+  "title": "System",
+  "subtitle": "Offline telemetry",
+  "items": [
+    { "kind": "metric", "label": "Memory", "bind": "memory" },
+    { "kind": "metric", "label": "Storage", "bind": "storage" },
+    { "kind": "metric", "label": "Uptime", "bind": "uptime" }
+  ]
+}

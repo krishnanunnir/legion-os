@@ -1,0 +1,7 @@
+{
+  "id": "vela-night",
+  "name": "Vela Night",
+  "tagline": "Warm charcoal appliance housing with signal orange",
+  "mode": "dark",
+  "swatches": ["#2A2A28", "#363632", "#E8721C", "#E9E7E2"]
+}

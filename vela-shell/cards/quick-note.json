@@ -1,0 +1,9 @@
+{
+  "schema": "vela-card-1",
+  "id": "quick-note",
+  "title": "Quick Note",
+  "subtitle": "Offline",
+  "items": [
+    { "kind": "text", "label": "Focus", "value": "Zero network. Calm by default." }
+  ]
+}

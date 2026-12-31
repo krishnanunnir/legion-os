@@ -1,0 +1,30 @@
+# Maintainer: Krishnanunni R <krishnanunnir97@gmail.com>
+pkgname=vela-shell
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Offline, full-UI shell suite, Looks, Cards, and GTK4 customizer app for Omamobile"
+arch=('any')
+url="https://github.com/krishnanunnir/legion-os"
+license=('MIT')
+depends=(
+  'omamobile-shell'
+  'python'
+  'python-gobject'
+  'gtk4'
+  'libadwaita'
+)
+optdepends=(
+  'imagemagick: generate frosted Look backdrops and high-DPI PNG icons'
+  'grim: Quick Settings screenshot fallback'
+  'wl-clipboard: long-press notification copy and clipboard history'
+)
+
+package() {
+  local root="$startdir"
+  install -dm755 "$pkgdir/usr/share/vela-shell" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications"
+  cp -r "$root/plugins" "$root/looks" "$root/cards" "$root/app" "$root/icons" "$pkgdir/usr/share/vela-shell/"
+  install -Dm755 "$root/bin/vela" "$pkgdir/usr/bin/vela"
+  install -Dm755 "$root/app/vela-settings.py" "$pkgdir/usr/share/vela-shell/app/vela-settings.py"
+  install -Dm644 "$root/app/dev.vela.Shell.desktop" "$pkgdir/usr/share/applications/dev.vela.Shell.desktop"
+  find "$pkgdir/usr/share/vela-shell/plugins" -name '*.sh' -exec chmod 755 {} +
+}

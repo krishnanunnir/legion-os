@@ -1,0 +1,312 @@
+#!/bin/bash
+# Vela Shell CLI — installable, offline full-UI shell & customizer for Omamobile.
+# Usage:
+#   vela enable                    # Activate Vela full UI (backs up stock shell.json)
+#   vela disable                   # Restore stock Omamobile shell.json cleanly
+#   vela look <name>               # Switch Look: android-glass | vela-daylight | vela-night
+#   vela settings                  # Launch native GTK4/Libadwaita Vela Settings app
+#   vela status                    # Show active shell, Look, and installed plugins
+#   vela backup [file.json]        # Export Vela config, layout, tiles, and cards
+#   vela restore <file.json>       # Restore a Vela backup
+#   vela reload                    # Safely reload Quickshell
+set -euo pipefail
+
+HOME_DIR="${HOME:-/home/oma}"
+VELA_CFG_DIR="$HOME_DIR/.config/vela"
+VELA_CFG="$VELA_CFG_DIR/vela.json"
+SHELL_JSON="$HOME_DIR/.config/omarchy/shell.json"
+HOME_JSON="$HOME_DIR/.config/omamobile/home.json"
+QS_JSON="$HOME_DIR/.config/omamobile/quicksettings.json"
+STOCK_BAK="$VELA_CFG_DIR/stock-shell.json.bak"
+
+# Resolve Vela asset directory (works from repo checkout, user install, or /usr/share/vela-shell)
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+if [ -d "$SCRIPT_DIR/../plugins/vela.home" ]; then
+  VELA_SHARE="$(cd "$SCRIPT_DIR/.." && pwd)"
+elif [ -d "$HOME_DIR/.local/share/vela-shell/plugins" ]; then
+  VELA_SHARE="$HOME_DIR/.local/share/vela-shell"
+elif [ -d "/usr/share/vela-shell/plugins" ]; then
+  VELA_SHARE="/usr/share/vela-shell"
+else
+  echo "[vela] Could not locate vela-shell share directory." >&2
+  exit 1
+fi
+
+reload_shell() {
+  # Never kill Quickshell while screen-locked
+  if command -v qs >/dev/null 2>&1 && qs ipc -n -p /usr/share/omarchy/shell call lock isLocked 2>/dev/null | grep -qi true; then
+    echo "[vela] Screen is locked — skipping reload until unlocked."
+    return 0
+  fi
+  if systemctl --user is-active --quiet omarchy-shell.service 2>/dev/null; then
+    systemctl --user restart omarchy-shell.service
+  elif command -v omarchy-restart-shell >/dev/null 2>&1 && [ ! -f /tmp/qs-supervisor.pid ]; then
+    omarchy-restart-shell
+  elif [ -f /tmp/qs-supervisor.pid ] && kill -0 "$(cat /tmp/qs-supervisor.pid 2>/dev/null)" 2>/dev/null; then
+    # Live emulator supervisor loop will respawn Quickshell cleanly with new theme
+    BG=$(readlink -f "$HOME_DIR/.local/state/omarchy/current/background" 2>/dev/null || true)
+    if [ -n "$BG" ] && [ -f /tmp/qs-supervisor.sh ]; then
+      sed -i "s|OMARCHY_STARTUP_BACKGROUND=\"[^\"]*\"|OMARCHY_STARTUP_BACKGROUND=\"$BG\"|" /tmp/qs-supervisor.sh || true
+    fi
+    pkill -x quickshell 2>/dev/null || true
+  else
+    pkill -x quickshell 2>/dev/null || true
+    sleep 0.4
+    BG=$(readlink -f "$HOME_DIR/.local/state/omarchy/current/background" 2>/dev/null || true)
+    nohup env OMARCHY_STARTUP_BACKGROUND="$BG" QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 \
+      quickshell -n -p /usr/share/omarchy/shell >/tmp/qs-dev.log 2>&1 </dev/null &
+  fi
+}
+
+apply_look() {
+  local look="${1:-android-glass}"
+  local src="$VELA_SHARE/looks/$look"
+  if [ ! -d "$src" ]; then
+    echo "[vela] Unknown look: $look (available: $(ls "$VELA_SHARE/looks" | tr '\n' ' '))" >&2
+    exit 1
+  fi
+
+  local dst="$HOME_DIR/.config/omarchy/themes/$look"
+  local stage="$HOME_DIR/.config/omarchy/themes/.${look}.tmp.$$"
+  mkdir -p "$HOME_DIR/.config/omarchy/themes" "$HOME_DIR/.local/state/omarchy/current"
+  rm -rf "$stage"
+  cp -r "$src" "$stage"
+  mkdir -p "$stage/backgrounds"
+
+  # Ensure wallpaper + portrait/landscape-safe blurred & frosted backdrops exist
+  local wp="$stage/backgrounds/wallpaper.jpg"
+  if [ ! -f "$wp" ] && command -v magick >/dev/null 2>&1; then
+    case "$look" in
+      vela-daylight)
+        magick -size 1280x1280 gradient:"#ECEAE4-#D5D0C6" -quality 92 "$wp"
+        magick "$wp" -blur 0x16 -quality 88 "$stage/backgrounds/backdrop-blur.jpg"
+        magick "$wp" -fill "#E9E7E2" -colorize 52% -quality 88 "$stage/backgrounds/backdrop-frosted.jpg"
+        ;;
+      vela-night)
+        magick -size 1280x1280 gradient:"#33332F-#1C1C1A" -quality 92 "$wp"
+        magick "$wp" -blur 0x16 -quality 88 "$stage/backgrounds/backdrop-blur.jpg"
+        magick "$wp" -fill "#222220" -colorize 55% -quality 88 "$stage/backgrounds/backdrop-frosted.jpg"
+        ;;
+    esac
+  elif [ -f "$wp" ] && command -v magick >/dev/null 2>&1; then
+    magick "$wp" -resize 1280x1280^ -gravity center -extent 1280x1280 -blur 0x18 -quality 88 "$stage/backgrounds/backdrop-blur.jpg"
+    magick "$stage/backgrounds/backdrop-blur.jpg" -fill "#141e2e" -colorize 56% -quality 88 "$stage/backgrounds/backdrop-frosted.jpg"
+  fi
+
+  rm -rf "$dst"
+  mv "$stage" "$dst"
+
+  # Remove existing theme directory/symlink cleanly so ln -sfn never nests inside an existing directory
+  rm -rf "$HOME_DIR/.local/state/omarchy/current/theme" "$HOME_DIR/.local/state/omarchy/current/background"
+  ln -sfn "$dst" "$HOME_DIR/.local/state/omarchy/current/theme"
+  [ -f "$dst/backgrounds/wallpaper.jpg" ] && ln -sfn "$dst/backgrounds/wallpaper.jpg" "$HOME_DIR/.local/state/omarchy/current/background"
+  echo "$look" >"$HOME_DIR/.local/state/omarchy/current/theme.name"
+
+  # Update look in ~/.config/vela/vela.json
+  mkdir -p "$VELA_CFG_DIR"
+  python3 - "$VELA_CFG" "$look" <<'PY'
+import json, os, sys
+p, look = sys.argv[1], sys.argv[2]
+d = {}
+if os.path.exists(p):
+    try: d = json.load(open(p))
+    except Exception: d = {}
+d["version"] = 1
+d["look"] = look
+tmp = p + ".tmp"
+json.dump(d, open(tmp, "w"), indent=2)
+os.replace(tmp, p)
+PY
+
+  echo "[vela] Look applied: $look"
+  reload_shell
+}
+
+cmd_enable() {
+  mkdir -p "$VELA_CFG_DIR" "$HOME_DIR/.config/omarchy" "$HOME_DIR/.config/omamobile"
+  # Back up user's stock Omamobile shell.json once before switching to Vela
+  if [ -f "$SHELL_JSON" ] && [ ! -f "$STOCK_BAK" ]; then
+    if ! grep -q '"vela.bar"' "$SHELL_JSON"; then
+      cp "$SHELL_JSON" "$STOCK_BAK"
+      echo "[vela] Backed up stock shell.json -> $STOCK_BAK"
+    fi
+  fi
+
+  # Sync Vela plugins atomically into ~/.config/omarchy/plugins/
+  mkdir -p "$HOME_DIR/.config/omarchy/plugins"
+  for p in "$VELA_SHARE"/plugins/vela.*; do
+    [ -d "$p" ] || continue
+    name="$(basename "$p")"
+    stage="$HOME_DIR/.config/omarchy/plugins/.${name}.tmp.$$"
+    rm -rf "$stage"
+    cp -r "$p" "$stage"
+    find "$stage" -maxdepth 2 -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
+    rm -rf "$HOME_DIR/.config/omarchy/plugins/$name"
+    mv "$stage" "$HOME_DIR/.config/omarchy/plugins/$name"
+  done
+
+  # Seed offline Cards
+  mkdir -p "$VELA_CFG_DIR/cards"
+  cp -n "$VELA_SHARE"/cards/*.json "$VELA_CFG_DIR/cards/" 2>/dev/null || true
+
+  # Build Vela shell.json (zero collision with stock omamobile.* / omarchy.*)
+  cat >"$SHELL_JSON" <<'EOF'
+{
+  "version": 1,
+  "bar": {
+    "id": "vela.bar",
+    "position": "top",
+    "transparent": true,
+    "clockFormat": "HH:mm",
+    "showBatteryPercent": true,
+    "quickSettings": "vela.quicksettings",
+    "statusIcons": {
+      "cell": false,
+      "wifi": true,
+      "bluetooth": true,
+      "dnd": true,
+      "unread": true
+    },
+    "layout": {
+      "left": [],
+      "center": [],
+      "right": []
+    }
+  },
+  "idle": {
+    "screensaver": 0,
+    "lock": 120
+  },
+  "plugins": [
+    { "id": "vela.quicksettings" },
+    { "id": "vela.home" },
+    { "id": "vela.launcher" },
+    { "id": "vela.lock" },
+    { "id": "vela.polkit" },
+    { "id": "omamobile.switcher" },
+    { "id": "omamobile.keyboard" },
+    { "id": "omamobile.update" },
+    { "id": "omamobile.access" },
+    { "id": "omamobile.back" },
+    { "id": "omamobile.voice" }
+  ],
+  "disabledPlugins": [
+    "omarchy.remote-session",
+    "omarchy.polkit",
+    "omarchy.lock",
+    "omamobile.bar",
+    "omamobile.home",
+    "omamobile.launcher",
+    "omamobile.quicksettings",
+    "omamobile.call",
+    "omamobile.mobilenetwork",
+    "omamobile.fingerprint"
+  ]
+}
+EOF
+
+  # Ensure icons are built
+  python3 "$VELA_SHARE/icons/build-icons.py" >/dev/null 2>&1 || true
+
+  # Apply configured Look (default: android-glass)
+  local look="android-glass"
+  if [ -f "$VELA_CFG" ]; then
+    look=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("look","android-glass"))' "$VELA_CFG" 2>/dev/null || echo "android-glass")
+  fi
+  apply_look "$look"
+  echo "[vela] Vela Shell enabled!"
+}
+
+cmd_disable() {
+  if [ -f "$STOCK_BAK" ]; then
+    cp "$STOCK_BAK" "$SHELL_JSON"
+    echo "[vela] Restored stock shell.json from $STOCK_BAK"
+  else
+    echo "[vela] No stock backup found; re-enabling stock omamobile plugins."
+    cat >"$SHELL_JSON" <<'EOF'
+{
+  "version": 1,
+  "bar": { "id": "omamobile.bar", "position": "top", "quickSettings": "omamobile.quicksettings" },
+  "plugins": [
+    { "id": "omamobile.quicksettings" },
+    { "id": "omamobile.home" },
+    { "id": "omamobile.launcher" },
+    { "id": "omamobile.switcher" },
+    { "id": "omamobile.keyboard" },
+    { "id": "omamobile.update" },
+    { "id": "omamobile.access" },
+    { "id": "omamobile.back" }
+  ]
+}
+EOF
+  fi
+  reload_shell
+  echo "[vela] Switched back to Stock Omamobile."
+}
+
+cmd_status() {
+  local active="no"
+  grep -q '"vela.bar"' "$SHELL_JSON" 2>/dev/null && active="yes"
+  local look="unknown"
+  [ -f "$VELA_CFG" ] && look=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("look","android-glass"))' "$VELA_CFG" 2>/dev/null || echo "unknown")
+  echo "Vela Shell active : $active"
+  echo "Active Look       : $look"
+  echo "Share dir         : $VELA_SHARE"
+  echo "Installed plugins : $(ls -d "$HOME_DIR/.config/omarchy/plugins"/vela.* 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')"
+}
+
+cmd_backup() {
+  local out="${1:-$HOME_DIR/vela-backup.json}"
+  python3 - "$out" "$VELA_CFG" "$HOME_JSON" "$QS_JSON" "$VELA_CFG_DIR/cards" <<'PY'
+import glob, json, os, sys
+out, vcfg, hcfg, qcfg, cdir = sys.argv[1:6]
+def rd(p):
+    return json.load(open(p)) if os.path.exists(p) else None
+cards = {}
+if os.path.isdir(cdir):
+    for fp in sorted(glob.glob(os.path.join(cdir, "*.json"))):
+        cards[os.path.basename(fp)] = rd(fp)
+bundle = {"schema": "vela-backup-1", "vela": rd(vcfg), "home": rd(hcfg), "quicksettings": rd(qcfg), "cards": cards}
+json.dump(bundle, open(out, "w"), indent=2)
+print(f"[vela] Exported backup -> {out}")
+PY
+}
+
+cmd_restore() {
+  local src="${1:-}"
+  [ -f "$src" ] || { echo "Usage: vela restore <backup.json>" >&2; exit 2; }
+  python3 - "$src" "$VELA_CFG" "$HOME_JSON" "$QS_JSON" "$VELA_CFG_DIR/cards" <<'PY'
+import json, os, sys
+src, vcfg, hcfg, qcfg, cdir = sys.argv[1:6]
+b = json.load(open(src))
+def wr(p, d):
+    if d is None: return
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump(d, open(p, "w"), indent=2)
+wr(vcfg, b.get("vela"))
+wr(hcfg, b.get("home"))
+wr(qcfg, b.get("quicksettings"))
+os.makedirs(cdir, exist_ok=True)
+for name, card in (b.get("cards") or {}).items():
+    wr(os.path.join(cdir, os.path.basename(name)), card)
+print(f"[vela] Restored backup from {src}")
+PY
+  local look
+  look=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("look","android-glass"))' "$VELA_CFG" 2>/dev/null || echo "android-glass")
+  apply_look "$look"
+}
+
+case "${1:-status}" in
+  enable)   cmd_enable ;;
+  disable)  cmd_disable ;;
+  look)     apply_look "${2:-android-glass}" ;;
+  settings) exec python3 "$VELA_SHARE/app/vela-settings.py" ;;
+  status)   cmd_status ;;
+  backup)   cmd_backup "${2:-}" ;;
+  restore)  cmd_restore "${2:-}" ;;
+  reload)   reload_shell ;;
+  *)
+    echo "Usage: vela {enable|disable|look <name>|settings|status|backup [file]|restore <file>|reload}" >&2
+    exit 2
+    ;;
+esac

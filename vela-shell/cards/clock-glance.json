@@ -1,0 +1,11 @@
+{
+  "schema": "vela-card-1",
+  "id": "clock-glance",
+  "title": "Today",
+  "subtitle": "Local device",
+  "items": [
+    { "kind": "metric", "label": "Date", "bind": "date" },
+    { "kind": "metric", "label": "Power", "bind": "battery" },
+    { "kind": "metric", "label": "Uptime", "bind": "uptime" }
+  ]
+}

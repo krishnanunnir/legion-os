@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "vela.polkit",
+  "name": "Vela Touch Polkit",
+  "version": "1.0.0",
+  "author": "Vela Shell",
+  "description": "Theme-aware authentication dialog for privileged actions.",
+  "omarchy": {
+    "capabilities": [
+      "authentication"
+    ]
+  },
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "PolkitAgent.qml"
+  }
+}

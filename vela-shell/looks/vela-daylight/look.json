@@ -1,0 +1,7 @@
+{
+  "id": "vela-daylight",
+  "name": "Vela Daylight",
+  "tagline": "Warm-grey appliance housing, printed ink & signal orange",
+  "mode": "light",
+  "swatches": ["#E9E7E2", "#F3F2EE", "#E8721C", "#2A2A28"]
+}

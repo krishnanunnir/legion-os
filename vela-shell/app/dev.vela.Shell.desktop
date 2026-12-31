@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vela
+GenericName=Shell Customizer
+Comment=Customize Looks, Home, Dock, Drawer, Cards, Quick Settings, and Lockscreen
+Exec=vela settings
+Icon=vela
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=theme;launcher;look;shell;vela;customize;
+StartupWMClass=dev.vela.Shell
