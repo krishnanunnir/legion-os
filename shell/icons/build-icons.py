@@ -108,8 +108,7 @@ ICONS = {
     '''),
 }
 
-def icon_out(name):
-    return f"{OUT_PNG}/{name}.png" if HAS_MAGICK else f"{OUT_SVG}/{name}.svg"
+RENDERED_PNG = set()
 
 for name, svg in ICONS.items():
     svg_path = f"{OUT_SVG}/{name}.svg"
@@ -117,12 +116,21 @@ for name, svg in ICONS.items():
     with open(svg_path, "w") as f:
         f.write(svg)
     if HAS_MAGICK:
+        tmp_png = f"{OUT_PNG}/.{name}.{os.getpid()}.png"
         res = subprocess.run(
-            ["magick", "-background", "none", "-density", "288", svg_path, "-resize", "192x192", png_path],
+            ["magick", "-background", "none", "-density", "288", svg_path, "-resize", "192x192", tmp_png],
             capture_output=True, text=True
         )
-        if res.returncode != 0:
+        if res.returncode == 0 and os.path.exists(tmp_png):
+            os.replace(tmp_png, png_path)
+            RENDERED_PNG.add(name)
+        else:
+            if os.path.exists(tmp_png):
+                os.unlink(tmp_png)
             print(f"[icons] warning: magick failed for {name}: {res.stderr.strip()}", file=sys.stderr)
+
+def icon_out(name):
+    return f"{OUT_PNG}/{name}.png" if name in RENDERED_PNG else f"{OUT_SVG}/{name}.svg"
 
 APP_MAP = {
     "chromium.desktop": ("Browser", icon_out("browser")),
@@ -143,12 +151,15 @@ SYS_APPS = "/usr/share/applications"
 os.makedirs(USER_APPS, exist_ok=True)
 
 for desktop, (clean_name, icon_path) in APP_MAP.items():
-    src = f"{USER_APPS}/{desktop}" if os.path.exists(f"{USER_APPS}/{desktop}") else f"{SYS_APPS}/{desktop}"
+    src = f"{SYS_APPS}/{desktop}" if os.path.exists(f"{SYS_APPS}/{desktop}") else f"{USER_APPS}/{desktop}"
     if not os.path.exists(src):
         continue
+    if os.path.exists(f"{USER_APPS}/{desktop}"):
+        with open(f"{USER_APPS}/{desktop}") as uf:
+            if any(l.strip() == "Hidden=true" for l in uf.read().splitlines()):
+                continue
     with open(src) as f:
         lines = f.read().splitlines()
-    # Skip Hidden=true user overrides
     if any(l.strip() == "Hidden=true" for l in lines):
         continue
     out = []
@@ -179,9 +190,9 @@ for desktop, (clean_name, icon_path) in APP_MAP.items():
             out.append(f"Icon={icon_path}")
         if not replaced_name:
             out.append(f"Name={clean_name}")
-    tmp_path = f"{USER_APPS}/.{desktop}.tmp"
+    tmp_path = f"{USER_APPS}/.{desktop}.{os.getpid()}.tmp"
     with open(tmp_path, "w") as f:
         f.write("\n".join(out) + "\n")
     os.replace(tmp_path, f"{USER_APPS}/{desktop}")
 
-print(f"[icons] Generated {len(ICONS)} pure-circular flat/two-tone Material icons (magick={HAS_MAGICK})!")
+print(f"[icons] Generated {len(ICONS)} pure-circular flat/two-tone Material icons (png={len(RENDERED_PNG)}/{len(ICONS)})!")

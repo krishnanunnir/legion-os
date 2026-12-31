@@ -8,7 +8,10 @@
 
 var MIN_PX = 12
 
-function px(size) { return Math.max(MIN_PX, size) }
+function px(size) {
+  var n = Number(size)
+  return isFinite(n) ? Math.max(MIN_PX, n) : MIN_PX
+}
 
 if (typeof module !== "undefined") {
   module.exports = { MIN_PX: MIN_PX, px: px }

@@ -33,24 +33,53 @@ rsync -avz --delete \
   --exclude='device/asphalt/backups' \
   "$REPO_ROOT/" "$TARGET:~/legion-os/"
 
-echo "[deploy] Applying layer and safely reloading shell on $TARGET ..."
-ssh "$TARGET" "bash ~/legion-os/scripts/apply.sh ${APPLY_FLAGS[*]:-}" && \
+echo "[deploy] Applying layer on $TARGET ..."
+REMOTE_APPLY="bash ~/legion-os/scripts/apply.sh"
+if [ "${#APPLY_FLAGS[@]}" -gt 0 ]; then
+  for flag in "${APPLY_FLAGS[@]}"; do
+    REMOTE_APPLY+=" $(printf '%q' "$flag")"
+  done
+fi
+ssh "$TARGET" "$REMOTE_APPLY"
+
+echo "[deploy] Safely reloading shell on $TARGET ..."
 ssh "$TARGET" '
   set -euo pipefail
   # Never kill Quickshell while the tablet is screen-locked (would strand session failsafe).
-  if command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell lock isLocked 2>/dev/null | grep -qi true; then
-    echo "[deploy] Tablet is currently locked — skipping live Quickshell restart. Unlock and run omarchy-restart-shell."
-    exit 0
+  # Fail CLOSED if lock status cannot be determined.
+  check_locked() {
+    local out=""
+    if command -v omarchy-shell >/dev/null 2>&1; then
+      out=$(omarchy-shell lock isLocked 2>/dev/null | tr -d "[:space:]" || true)
+    fi
+    if [ -z "$out" ] && command -v qs >/dev/null 2>&1; then
+      out=$(qs ipc -p /usr/share/omarchy/shell call -- lock isLocked 2>/dev/null | tr -d "[:space:]" || true)
+    fi
+    case "$out" in
+      true|TRUE|1)  echo "locked" ;;
+      false|FALSE|0) echo "unlocked" ;;
+      *)            echo "unknown" ;;
+    esac
+  }
+
+  if pgrep -x quickshell >/dev/null 2>&1; then
+    LOCK_STATE=$(check_locked)
+    if [ "$LOCK_STATE" = "locked" ]; then
+      echo "[deploy] Tablet is currently locked — skipping live Quickshell restart. Unlock and run omarchy-restart-shell."
+      exit 0
+    elif [ "$LOCK_STATE" = "unknown" ]; then
+      echo "[deploy] Could not verify lock state (missing socat/IPC?) — failing closed. Unlock and run omarchy-restart-shell." >&2
+      exit 0
+    fi
   fi
-  if systemctl --user is-active --quiet omarchy-shell.service 2>/dev/null; then
-    systemctl --user restart omarchy-shell.service
-  elif command -v omarchy-restart-shell >/dev/null 2>&1; then
+
+  if command -v omarchy-restart-shell >/dev/null 2>&1; then
     omarchy-restart-shell
+  elif systemctl --user is-active --quiet omarchy-shell.service 2>/dev/null; then
+    systemctl --user restart omarchy-shell.service
   else
-    pkill -x quickshell 2>/dev/null || true
-    sleep 0.5
-    BG=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
-    nohup env OMARCHY_STARTUP_BACKGROUND="$BG" quickshell -n -p /usr/share/omarchy/shell >/tmp/quickshell.log 2>&1 </dev/null &
+    echo "[deploy] omarchy-restart-shell not found; please restart Quickshell from the tablet session." >&2
+    exit 1
   fi
 '
 echo "[deploy] Done!"

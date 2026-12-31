@@ -35,7 +35,7 @@ Item {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        widget.output = String(text || "")
+        widget.output = String(text || "").slice(0, 16384)
         if (widget.home) widget.home.setWidgetCache(widget.entry.id, { key: widget.command, at: Date.now(), data: widget.output })
       }
     }
@@ -45,11 +45,12 @@ Item {
     if (!command || proc.running) return
     var c = home ? home.widgetCache(entry.id) : null
     if (!force && c && c.key === command && (interval === 0 || Date.now() - c.at < interval * 1000)) return
-    // Set here, not bound: a binding may not have caught up with a
-    // command that changed in the same breath.
-    proc.command = ["timeout", "10", "sh", "-c", command]
+    // Bound stdout to 16 KiB and silence stderr so noisy commands cannot blow up RAM; -k 2 guarantees kill.
+    proc.command = ["timeout", "-k", "2", "10", "sh", "-c", "eval \"$1\" 2>/dev/null | head -c 16384", "sh", command]
     proc.running = true
   }
+
+  Component.onDestruction: if (proc.running) proc.running = false
 
   onCommandChanged: run(false)
   Component.onCompleted: run(false)

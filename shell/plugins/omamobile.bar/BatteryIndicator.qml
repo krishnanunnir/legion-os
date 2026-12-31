@@ -97,8 +97,8 @@ Row {
       y: inset
       height: body.bodyH - inset * 2
       // A sliver stays visible at 1-4 % so an almost flat battery still
-      // shows a red mark, and nothing at all for no reading.
-      width: root.percent < 0 ? 0 : Math.max(Math.round(body.stroke), Math.round(room * root.level))
+      // shows a red mark, and nothing at all at 0 % or no reading.
+      width: root.percent <= 0 ? 0 : Math.max(Math.round(body.stroke), Math.round(room * root.level))
       radius: Math.max(0, outline.radius - inset)
       color: root.tint
     }
@@ -146,7 +146,7 @@ Row {
         verticalAlignment: number.verticalAlignment
         textFormat: Text.PlainText
         text: number.text
-        color: root.background
+        color: root.background.a < 0.25 ? "#09162b" : root.background
         font: number.font
       }
     }
@@ -154,7 +154,7 @@ Row {
 
   Text {
     objectName: "batteryPercent"
-    visible: root.withText
+    visible: root.withText && root.percent >= 0
     anchors.verticalCenter: parent.verticalCenter
     textFormat: Text.PlainText
     text: root.percent + "%"

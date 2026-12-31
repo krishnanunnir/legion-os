@@ -34,12 +34,18 @@ docker run -d --name "$NAME" --platform linux/arm64 \
   omamobile-emu:latest >/dev/null
 
 echo "[emu] Waiting for Wayland compositor (${EMU_W}x${EMU_H})..."
-for _ in $(seq 1 40); do
-  if docker exec "$NAME" test -S /run/user/1000/wayland-1 2>/dev/null; then
+READY=0
+for _ in $(seq 1 60); do
+  if docker exec "$NAME" bash -c 'ls /run/user/1000/wayland-[0-9]* >/dev/null 2>&1' 2>/dev/null; then
+    READY=1
     break
   fi
   sleep 0.5
 done
+if [ "$READY" -ne 1 ]; then
+  echo "[emu] ERROR: Wayland compositor did not become ready within 30s. Check: docker logs $NAME" >&2
+  exit 1
+fi
 
 "$REPO_ROOT/emu/reload.sh" --reset-configs
 echo "[emu] Live! Connect with: open vnc://:oma@127.0.0.1:5900"

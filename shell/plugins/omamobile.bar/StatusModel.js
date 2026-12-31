@@ -38,7 +38,9 @@ function connectedNetwork(networks) {
 
 function wifiIcon(strength) {
   var icons = ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"]
-  var index = Math.max(0, Math.min(4, Math.ceil(strength / 20) - 1))
+  var n = Number(strength)
+  if (!isFinite(n)) n = 0
+  var index = Math.max(0, Math.min(4, Math.ceil(n / 20) - 1))
   return icons[index]
 }
 
@@ -51,9 +53,10 @@ function networkIcon(kind, strength) {
 }
 
 function cellularIcon(strength) {
-  if (strength < 0) return "󰞃"
+  var n = Number(strength)
+  if (!isFinite(n) || n < 0) return "󰞃"
   var icons = ["󰢿", "󰢼", "󰢽", "󰢾"]
-  return icons[Math.max(0, Math.min(3, Math.floor(strength / 25.01)))]
+  return icons[Math.max(0, Math.min(3, Math.floor(n / 25.01)))]
 }
 
 // The mobile network, from bin/omamobile-cell-watch's line: "" hides it.
@@ -87,7 +90,9 @@ function parseCell(line) {
   var v
   try { v = JSON.parse(String(line || "")) } catch (e) { return null }
   if (!v || typeof v !== "object") return null
-  return { modem: v.modem === true, state: String(v.state || "none"), strength: Number(v.strength),
+  var rawStr = Number(v.strength)
+  var strength = isFinite(rawStr) ? rawStr : -1
+  return { modem: v.modem === true, state: String(v.state || "none"), strength: strength,
            tech: String(v.tech || ""), roaming: v.roaming === true,
            data: v.data === true ? true : (v.data === false ? false : null) }
 }
@@ -110,7 +115,8 @@ function callChip(line, nowMs) {
 }
 
 function elapsed(ms) {
-  var t = Math.max(0, Math.floor((Number(ms) || 0) / 1000))
+  var raw = Number(ms)
+  var t = isFinite(raw) ? Math.max(0, Math.floor(raw / 1000)) : 0
   var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60
   var ss = (s < 10 ? "0" : "") + s
   return h > 0 ? h + ":" + (m < 10 ? "0" : "") + m + ":" + ss : m + ":" + ss
@@ -155,11 +161,12 @@ function unreadStored(text, seen) {
 }
 
 function batteryIcon(percent, charging, full) {
-  if (percent < 0) return ""
-  if (full) return "󰁹"
+  var p = Number(percent)
+  if (!isFinite(p) || p < 0) return ""
+  if (full) return "\uDB80\uDC85"
   var chargingIcons = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
   var defaultIcons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
-  var index = Math.max(0, Math.min(9, Math.floor(percent / 10)))
+  var index = Math.max(0, Math.min(9, Math.floor(p / 10)))
   return charging ? chargingIcons[index] : defaultIcons[index]
 }
 
@@ -189,7 +196,9 @@ function iconShown(config, name) {
 function boltGlyph() { return String.fromCodePoint(0xF140B) }
 
 function batteryLow(percent, charging) {
-  return percent >= 0 && percent <= 10 && charging !== true
+  if (percent === null || percent === undefined || percent === "") return false
+  var p = Number(percent)
+  return isFinite(p) && p >= 0 && p <= 10 && charging !== true
 }
 
 // A device's camera-hole insets from bar-cutout.json ({"left": n,

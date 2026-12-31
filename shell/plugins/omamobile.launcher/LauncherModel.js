@@ -47,12 +47,18 @@ function drawerColumns(columns, gridWidth, shortSide, margin) {
 function mergedSettings(defaults, config, pluginId) {
   var out = {}
   var base = isPlainObject(defaults) ? defaults : {}
-  for (var key in base) out[key] = base[key]
+  for (var key in base) {
+    if (Object.prototype.hasOwnProperty.call(base, key) && key !== "__proto__" && key !== "constructor" && key !== "prototype")
+      out[key] = base[key]
+  }
   var plugins = isPlainObject(config) && Array.isArray(config.plugins) ? config.plugins : []
   for (var i = 0; i < plugins.length; i++) {
     var entry = plugins[i]
     if (!isPlainObject(entry) || entry.id !== pluginId) continue
-    for (var k in entry) if (k !== "id") out[k] = entry[k]
+    for (var k in entry) {
+      if (Object.prototype.hasOwnProperty.call(entry, k) && k !== "id" && k !== "__proto__" && k !== "constructor" && k !== "prototype")
+        out[k] = entry[k]
+    }
   }
   return out
 }
@@ -60,7 +66,7 @@ function mergedSettings(defaults, config, pluginId) {
 function argv(value, fallback) {
   if (Array.isArray(value)) return value.map(function(part) { return String(part) })
   if (typeof value === "string" && value.trim()) return value.trim().split(/\s+/)
-  return fallback.slice()
+  return Array.isArray(fallback) ? fallback.slice() : []
 }
 
 function wordCount(query) {
@@ -93,7 +99,9 @@ function agentId(fileText) {
 }
 
 function agentName(id) {
-  return id ? (AGENT_NAMES[id] || id) : ""
+  if (!id) return ""
+  var key = String(id)
+  return Object.prototype.hasOwnProperty.call(AGENT_NAMES, key) ? AGENT_NAMES[key] : key
 }
 
 // Every launch goes through omamobile-launch (bin/), which gives what it

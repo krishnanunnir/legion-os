@@ -9,7 +9,7 @@ This repository **never forks Arch Linux, Omarchy, or the Linux kernel**. Upstre
 1. **Hardware / Kernel (upstream):** [Lik-Msj/y700-2023-mainline-linux](https://github.com/Lik-Msj/y700-2023-mainline-linux) (vanilla Linux `7.3.x` + DTS + 11 patches, pulled on demand via `./device/asphalt/sync-kernel.sh`).
 2. **Base OS & Services (upstream):** Arch Linux ARM + `[omarchy]` + `[omamobile]` pacman repos. Never overwrites `~/.config/` or `~/.local/`.
 3. **Your Personal Layer (this repo):**
-   - `shell/plugins/` — Custom QML plugins (`omamobile.bar`, `omamobile.home`, `omamobile.quicksettings`, `omamobile.launcher`, `omarchy.polkit`) installed as official user overrides in `~/.config/omarchy/plugins/`.
+   - `shell/plugins/` — Custom QML plugins (`omamobile.bar`, `omamobile.home`, `omamobile.quicksettings`, `omamobile.launcher`, `legion.polkit`, `legion.lock`) installed as official user overrides in `~/.config/omarchy/plugins/`.
    - `shell/themes/android-glass/` — Misty alpine palette, `colors.toml`, `shell.toml`, crisp + portrait/landscape-safe blurred alpine wallpapers.
    - `shell/icons/` — Pure circular flat/two-tone Material SVG/PNG icon generator (`build-icons.py`) + source SVGs.
    - `shell/configs/` — `shell.json`, `home.json`, `quicksettings.json` (Wi-Fi-only tablet defaults; preserved across upgrades unless `--reset-configs` is passed).

@@ -25,7 +25,7 @@ Panel {
   readonly property bool present: !!modem && modem.present === true
   readonly property bool radioOff: present && modem.radio === "off"
   readonly property bool registered: present && (modem.registration === "home" || modem.registration === "roaming")
-  readonly property int signal: registered ? Math.max(0, Math.min(100, Number(modem.signal) || 0)) : 0
+  readonly property int signal: registered && Number(modem.signal) >= 0 ? Math.max(0, Math.min(100, Number(modem.signal))) : -1
 
   // sitd gives the network's name when the network sends one; otherwise the
   // name comes from mobile-broadband-provider-info by the network code
@@ -53,8 +53,13 @@ Panel {
     id: nameProc
     stdout: StdioCollector {
       onStreamFinished: {
-        var parts = text.trim().split("\t")
-        if (parts.length === 2) { root.lookedUpCode = parts[0]; root.lookedUpName = parts[1] }
+        // Keep trailing empty field when lookup fails so lookedUpCode is recorded and python3 doesn't respawn every 3s
+        var raw = String(text || "").replace(/[\r\n]+$/, "")
+        var parts = raw.split("\t")
+        if (parts.length >= 1 && parts[0]) {
+          root.lookedUpCode = parts[0]
+          root.lookedUpName = parts.length >= 2 ? parts[1].trim() : ""
+        }
       }
     }
   }

@@ -43,7 +43,7 @@ function parseScan(text) {
 }
 
 function validRecord(r) {
-  return !!r && typeof r === "object" && typeof r.id === "string" && ID_RE.test(r.id)
+  return !!r && typeof r === "object" && typeof r.id === "string" && r.id.length <= 64 && ID_RE.test(r.id)
 }
 
 function cleanRecord(r) {
@@ -111,7 +111,9 @@ function catalog(scan, owlSpecs) {
 }
 
 function pair(value, fallback) {
-  return Array.isArray(value) && value.length === 2 ? [Number(value[0]) || fallback[0], Number(value[1]) || fallback[1]] : fallback
+  if (!Array.isArray(value) || value.length !== 2) return fallback
+  var a = Math.floor(Number(value[0])), b = Math.floor(Number(value[1]))
+  return [isFinite(a) && a >= 1 ? a : fallback[0], isFinite(b) && b >= 1 ? b : fallback[1]]
 }
 
 function typeFor(id) { return PREFIX + id }
@@ -147,7 +149,7 @@ function statusLine(r) {
   if (m && m.size) parts.push(m.size[0] + "×" + m.size[1])
   if (r.undeclared.length) parts.push("⚠ " + capabilityText(r.undeclared) + " without declaring it")
   else if (r.status !== "ok") parts.push("⚠ " + (r.errors[0] || "has an error"))
-  else if (m && m.capabilities && m.capabilities.length) parts.push(capabilityText(m.capabilities))
+  else if (m && Array.isArray(m.capabilities) && m.capabilities.length) parts.push(capabilityText(m.capabilities))
   return parts.join("  ·  ")
 }
 

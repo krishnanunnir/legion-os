@@ -74,20 +74,38 @@ Item {
       minimumPixelSize: 36
     }
 
-    Text {
+    Row {
       width: parent.width
       visible: widget.height >= 72
-      horizontalAlignment: Text.AlignLeft
-      textFormat: Text.PlainText
-      text: Qt.formatDateTime(clock.date, widget.config.dateFormat || "ddd, MMM d").toUpperCase() + widget.batteryText
-      color: Qt.rgba(1, 1, 1, 0.92)
-      style: Text.Outline
-      styleColor: Qt.rgba(0, 0, 0, 0.35)
-      font.family: widget.uiFont
-      font.pixelSize: Math.max(12, Style.font.caption)
-      font.weight: Font.Medium
-      font.letterSpacing: 1.4
-      elide: Text.ElideRight
+      spacing: 0
+
+      Text {
+        textFormat: Text.PlainText
+        text: Qt.formatDateTime(clock.date, widget.config.dateFormat || "ddd, MMM d").toUpperCase()
+        color: Qt.rgba(1, 1, 1, 0.92)
+        style: Text.Outline
+        styleColor: Qt.rgba(0, 0, 0, 0.35)
+        font.family: widget.uiFont
+        font.pixelSize: Math.max(12, Style.font.caption)
+        font.weight: Font.Medium
+        font.letterSpacing: 1.4
+        elide: Text.ElideRight
+        width: Math.min(implicitWidth, Math.max(0, parent.width - batteryLabel.implicitWidth))
+      }
+
+      Text {
+        id: batteryLabel
+        visible: widget.batteryText !== ""
+        textFormat: Text.PlainText
+        text: widget.batteryText
+        color: Qt.rgba(1, 1, 1, 0.92)
+        style: Text.Outline
+        styleColor: Qt.rgba(0, 0, 0, 0.35)
+        font.family: widget.uiFont
+        font.pixelSize: Math.max(12, Style.font.caption)
+        font.weight: Font.Medium
+        font.letterSpacing: 1.2
+      }
     }
   }
 }

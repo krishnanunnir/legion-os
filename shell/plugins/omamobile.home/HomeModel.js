@@ -397,10 +397,22 @@ function fitPages(raw, grid, catalog) {
   var layout = emptyLayout(grid)
   layout.pages = []
   layout.nextId = clampInt(raw.nextId, 1, 1e9, 1)
-  var seen = {}
+  var seen = Object.create(null)
   var homeless = []
 
+  // First collect existing ids so generated replacement ids never collide with later items on disk.
   var pages = raw.pages.slice(0, LIMITS.maxPages)
+  for (var p0 = 0; p0 < pages.length; p0++) {
+    var rawItems0 = pages[p0] && Array.isArray(pages[p0].items) ? pages[p0].items : []
+    for (var i0 = 0; i0 < rawItems0.length; i0++) {
+      var rid = rawItems0[i0] && typeof rawItems0[i0].id === "string" ? rawItems0[i0].id : ""
+      if (rid) {
+        var rn = parseInt(rid.slice(1), 10)
+        if (isFinite(rn) && rn >= layout.nextId) layout.nextId = rn + 1
+      }
+    }
+  }
+
   for (var p = 0; p < pages.length; p++) {
     var page = { items: [] }
     layout.pages.push(page)
@@ -408,19 +420,15 @@ function fitPages(raw, grid, catalog) {
     for (var i = 0; i < items.length; i++) {
       var item = cleanItem(items[i], grid, catalog)
       if (!item) continue
-      if (!item.id || seen[item.id]) item.id = takeId(layout, item.kind === "app" ? "a" : "w")
+      if (!item.id || seen[item.id]) {
+        do { item.id = takeId(layout, item.kind === "app" ? "a" : "w") } while (seen[item.id])
+      }
       seen[item.id] = true
       if (isFree(page.items, grid, item, null)) page.items.push(item)
       else homeless.push({ page: p, item: item })
     }
   }
   if (layout.pages.length === 0) layout.pages.push({ items: [] })
-
-  // Keep generated ids clear of the ones on disk.
-  Object.keys(seen).forEach(function(id) {
-    var n = parseInt(id.slice(1), 10)
-    if (isFinite(n) && n >= layout.nextId) layout.nextId = n + 1
-  })
 
   for (var h = 0; h < homeless.length; h++)
     layout = placeOn(layout, homeless[h].page, homeless[h].item)
@@ -551,7 +559,7 @@ function placeOn(layout, pageIndex, item) {
   }
   for (var n = 0; n < out.pages.length; n++) {
     var p = (start + n) % out.pages.length
-    if (n > 0 && p < start) break // only forward, then a new page
+    if (n > 0 && p < start && out.pages.length < LIMITS.maxPages) break // prefer a new page until maxPages
     var spot = freeSpot(out.pages[p].items, out.grid, it.w, it.h)
     if (spot) {
       it.x = spot.x; it.y = spot.y
@@ -839,13 +847,17 @@ function parseForecast(text) {
   var data
   try { data = JSON.parse(text) } catch (e) { return null }
   var cur = data && data.current
-  if (!cur || typeof cur.temperature_2m !== "number") return null
+  if (!cur || typeof cur.temperature_2m !== "number" || !isFinite(cur.temperature_2m)) return null
   var daily = data.daily || {}
+  var hi = Array.isArray(daily.temperature_2m_max) && typeof daily.temperature_2m_max[0] === "number" && isFinite(daily.temperature_2m_max[0])
+    ? Math.round(daily.temperature_2m_max[0]) : null
+  var lo = Array.isArray(daily.temperature_2m_min) && typeof daily.temperature_2m_min[0] === "number" && isFinite(daily.temperature_2m_min[0])
+    ? Math.round(daily.temperature_2m_min[0]) : null
   return {
     temperature: Math.round(cur.temperature_2m),
     code: cur.weather_code,
-    high: daily.temperature_2m_max ? Math.round(daily.temperature_2m_max[0]) : null,
-    low: daily.temperature_2m_min ? Math.round(daily.temperature_2m_min[0]) : null
+    high: hi,
+    low: lo
   }
 }
 

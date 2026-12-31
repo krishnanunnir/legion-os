@@ -127,7 +127,10 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.loadText(text())
-    onLoadFailed: root.makeDefault(true)
+    onLoadFailed: {
+      // Never overwrite an already-loaded user layout on a transient read error
+      if (!root.loaded) root.makeDefault(true)
+    }
   }
 
   function loadText(text) {
@@ -612,7 +615,32 @@ Item {
   // workspace, no drawer, recent apps or call card covers the home screen
   // (HomeModel.homeShown), and their page shows (pageShown). Kept running
   // behind an app, a koi pond on page 2 cost the phone about 118 % CPU.
-  readonly property bool appOnScreen: !!Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.toplevels.values.length > 0
+  readonly property bool hyprAppOnScreen: !!Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.toplevels.values.length > 0
+  property bool niriAppOnScreen: false
+  readonly property bool usingNiri: !Hyprland.focusedWorkspace && !!Quickshell.env("NIRI_SOCKET")
+  readonly property bool appOnScreen: hyprAppOnScreen || (usingNiri && niriAppOnScreen)
+
+  Process {
+    id: niriHomeWindowProbe
+    command: ["sh", "-c", "timeout -k 1 2 niri msg -j focused-window 2>/dev/null"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var raw = String(text || "").trim()
+        if (!raw) return
+        try {
+          var obj = JSON.parse(raw)
+          root.niriAppOnScreen = !!obj && typeof obj === "object"
+        } catch (e) {}
+      }
+    }
+  }
+  Timer {
+    interval: 1500
+    repeat: true
+    running: root.usingNiri && !root.owlPanelOff
+    onTriggered: if (!niriHomeWindowProbe.running) niriHomeWindowProbe.running = true
+  }
   // The covering surfaces mapped now, from Hyprland's openlayer and
   // closelayer events ({ namespace: count }).
   property var coveringLayers: ({})

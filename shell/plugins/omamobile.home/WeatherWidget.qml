@@ -47,6 +47,7 @@ Item {
   readonly property string requestKey: configured && coords ? [coords.latitude, coords.longitude, config.units].join(",") : ""
 
   property var activeRequest: null
+  property string activeRequestKey: ""
 
   Timer {
     id: weatherTimeout
@@ -56,6 +57,7 @@ Item {
       if (!widget.activeRequest) return
       var req = widget.activeRequest
       widget.activeRequest = null
+      widget.activeRequestKey = ""
       try { req.abort() } catch (e) { }
       widget.failure = "Weather timed out"
     }
@@ -67,18 +69,22 @@ Item {
     var c = home ? home.widgetCache(entry.id) : null
     if (!force && HomeModel.weatherFresh(c, requestKey, now)) { reading = c; return }
     if (activeRequest) {
-      if (!force) return
+      // If requestKey changed while an old request is in flight, abort the stale request instead of dropping the new one!
+      if (!force && activeRequestKey === requestKey) return
       try { activeRequest.abort() } catch (e) { }
       activeRequest = null
+      activeRequestKey = ""
     }
     var key = requestKey
     var xhr = new XMLHttpRequest()
     activeRequest = xhr
+    activeRequestKey = key
     weatherTimeout.restart()
     xhr.onreadystatechange = function() {
       if (xhr.readyState !== XMLHttpRequest.DONE) return
       if (widget.activeRequest === xhr) {
         widget.activeRequest = null
+        widget.activeRequestKey = ""
         weatherTimeout.stop()
       }
       // The place or unit changed meanwhile: that has its own request.
@@ -100,6 +106,7 @@ Item {
     if (activeRequest) {
       try { activeRequest.abort() } catch (e) { }
       activeRequest = null
+      activeRequestKey = ""
     }
   }
 

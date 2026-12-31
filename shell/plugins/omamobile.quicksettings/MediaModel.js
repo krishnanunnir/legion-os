@@ -78,7 +78,8 @@ function artist(player) {
   var a = str(player.trackArtist)
   if (a) return a
   var list = player.trackArtists
-  if (list && list.length) {
+  if (typeof list === "string") return list
+  if (Array.isArray(list) && list.length) {
     var out = []
     for (var i = 0; i < list.length; i++) if (str(list[i])) out.push(str(list[i]))
     return out.join(", ")
@@ -110,7 +111,8 @@ function hasTimeline(player) {
 
 // m:ss, or h:mm:ss from an hour; seconds as Quickshell reports them.
 function timeText(seconds) {
-  var s = Math.max(0, Math.floor(Number(seconds) || 0))
+  var raw = Number(seconds)
+  var s = isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0
   var h = Math.floor(s / 3600)
   var m = Math.floor((s % 3600) / 60)
   var r = s % 60

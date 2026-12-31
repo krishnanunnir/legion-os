@@ -56,11 +56,15 @@ Item {
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
-  readonly property int buttonRowHeight: fingerprintMode ? 0 : Math.max(48, Style.space(48)) + Style.space(12)
-  readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + buttonRowHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + buttonRowHeight + contentMargin * 2
+  readonly property int buttonRowHeight: Math.max(48, Style.space(48)) + Style.space(12)
+  readonly property int cardBorderInset: Math.max(1, Style.space(2)) * 2
+  readonly property int cardHeight: {
+    var base = (fingerprintMode ? fieldHeight : (fieldHeight + buttonRowHeight)) + contentMargin * 2 + cardBorderInset
+    return panel.height > 0 ? Math.min(base, Math.max(120, panel.height - Style.gapsOut * 2 - Style.space(44))) : base
+  }
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon.
-  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
+  readonly property int cardWidth: fingerprintMode ? Math.max(cardHeight, Style.space(180)) : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
 
   function authorizationLabel(message) {
     return message ? PolkitModel.authorizationLabel(message, I18n.t) : I18n.t("polkit.authenticationNeeded")
@@ -102,7 +106,9 @@ Item {
 
   function beginFlow() {
     closeTimer.stop()
+    errorTimer.stop()
     closing = false
+    errorFlash = false
     submitted = false
     switchedInput = false
     passwordInput.text = ""
@@ -129,7 +135,8 @@ Item {
 
   function submitResponse() {
     var flow = polkitAgent.flow
-    if (!flow || !flow.isResponseRequired) return
+    if (!flow || !flow.isResponseRequired || submitted || errorFlash) return
+    if (passwordInput.text.length === 0) return
     submitted = true
     errorFlash = false
     flow.submit(passwordInput.text)
@@ -201,11 +208,22 @@ Item {
   }
 
   FileView {
+    id: pamEtcView
     path: "/etc/pam.d/polkit-1"
     watchChanges: true
     printErrors: false
     onLoaded: root.loadPamConfig(text())
-    onLoadFailed: root.fingerprintConfigured = false
+    onLoadFailed: pamUsrView.reload()
+    onFileChanged: reload()
+  }
+
+  FileView {
+    id: pamUsrView
+    path: "/usr/lib/pam.d/polkit-1"
+    watchChanges: true
+    printErrors: false
+    onLoaded: if (!pamEtcView.text()) root.loadPamConfig(text())
+    onLoadFailed: if (!pamEtcView.text()) root.fingerprintConfigured = false
     onFileChanged: reload()
   }
 
@@ -323,17 +341,44 @@ Item {
         }
       }
 
-      // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
-      // padlock, no field, no prompt text.
-      OpticalGlyph {
+      // Fingerprint mode shows the sensor icon + a touch Cancel pill so users
+      // without a hardware keyboard are never trapped.
+      Column {
         anchors.centerIn: parent
-        width: Math.round(root.fieldHeight * 0.7)
-        height: width
         visible: root.fingerprintMode
-        text: "\udb80\ude37"
-        fontFamily: root.fontFamily
-        fontSize: Math.round(root.fieldHeight * 0.7)
-        color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+        spacing: Style.space(12)
+
+        OpticalGlyph {
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: Math.round(root.fieldHeight * 0.7)
+          height: width
+          text: "\udb80\ude37"
+          fontFamily: root.fontFamily
+          fontSize: Math.round(root.fieldHeight * 0.7)
+          color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+        }
+
+        Rectangle {
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: Math.max(108, Style.space(108))
+          height: Math.max(40, Style.space(40))
+          radius: Math.min(12, root.cornerRadius)
+          color: fpCancelTap.pressed ? Util.alpha(root.foreground, 0.22) : Util.alpha(root.foreground, 0.12)
+          Text {
+            anchors.centerIn: parent
+            text: I18n.t("common.cancel", "Cancel")
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.subtitle
+            font.bold: true
+          }
+          MouseArea {
+            id: fpCancelTap
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.cancelRequest()
+          }
+        }
       }
 
       Column {
@@ -469,7 +514,7 @@ Item {
           color: cancelTap.pressed ? Util.alpha(root.foreground, 0.22) : Util.alpha(root.foreground, 0.10)
           Text {
             anchors.centerIn: parent
-            text: "Cancel"
+            text: I18n.t("common.cancel", "Cancel")
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.subtitle
@@ -484,14 +529,15 @@ Item {
         }
 
         Rectangle {
+          readonly property bool canSubmit: root.responseRequired && !root.submitted && !root.errorFlash && passwordInput.text.length > 0
           width: (parent.width - parent.spacing) / 2
           height: parent.height
           radius: Math.min(12, root.cornerRadius)
           color: okTap.pressed ? Qt.darker(root.accent, 1.15) : root.accent
-          opacity: root.responseRequired && !root.submitted ? 1.0 : 0.45
+          opacity: canSubmit ? 1.0 : 0.45
           Text {
             anchors.centerIn: parent
-            text: root.submitted ? "Checking…" : "Unlock"
+            text: root.submitted ? I18n.t("polkit.checking", "Checking…") : I18n.t("polkit.unlock", "Unlock")
             color: "#09162b"
             font.family: root.fontFamily
             font.pixelSize: Style.font.subtitle
@@ -500,7 +546,7 @@ Item {
           MouseArea {
             id: okTap
             anchors.fill: parent
-            enabled: root.responseRequired && !root.submitted
+            enabled: parent.canSubmit
             cursorShape: Qt.PointingHandCursor
             onClicked: root.submitResponse()
           }

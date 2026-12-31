@@ -143,8 +143,19 @@ var RISKS = [
 ]
 
 function hostOf(url) {
-  var m = /^https?:\/\/([a-z0-9.-]+)(?=[\/?#:]|$)/i.exec(url)
-  return m ? m[1].toLowerCase() : ""
+  var m = /^https?:\/\/([^\/?#]+)/i.exec(String(url || "").trim())
+  if (!m) return ""
+  var auth = m[1]
+  // Reject userinfo (`user:pass@host`) to prevent authority-spoofing allowlist bypasses
+  if (auth.indexOf("@") >= 0) return ""
+  // Handle IPv6 literal `[::1]:8080`
+  if (auth.charAt(0) === "[") {
+    var end = auth.indexOf("]")
+    if (end < 0) return ""
+    return auth.slice(0, end + 1).toLowerCase()
+  }
+  var host = auth.split(":")[0].toLowerCase()
+  return /^[a-z0-9.-]+$/.test(host) ? host : ""
 }
 
 // What a widget may do, derived from the compiler's commands list and its
@@ -244,9 +255,13 @@ function actionArgv(name, args) {
     return ["sh", "-c", "if [ \"$(brightnessctl --device=" + TORCH + " get)\" -gt 0 ]; then brightnessctl --device=" + TORCH + " --quiet set 0; " +
             "else brightnessctl --device=" + TORCH + " --quiet set 100%; fi"]
   }
-  case "notify": return ["notify-send", s(0), s(1)]
+  case "notify": return ["notify-send", "--", s(0), s(1)]
   case "copy": return ["wl-copy", "--", s(0)]
-  case "media": return ["playerctl", s(0) === "toggle" ? "play-pause" : s(0) === "open" ? "play" : s(0)]
+  case "media": {
+    var act = s(0) === "toggle" ? "play-pause" : s(0) === "open" ? "play" : s(0)
+    if (["play", "pause", "play-pause", "next", "previous", "stop"].indexOf(act) < 0) return null
+    return ["playerctl", act]
+  }
   case "volume": {
     var w = s(0), sink = "@DEFAULT_AUDIO_SINK@"
     if (w === "up") return ["wpctl", "set-volume", sink, "5%+"]
@@ -387,6 +402,7 @@ if (typeof module !== "undefined") {
     parseColorsToml: parseColorsToml, palette: palette, cardPalette: cardPalette,
     dpFor: dpFor, cellsFor: cellsFor, homeSpec: homeSpec, tileVars: tileVars, cornersFor: cornersFor,
     capabilities: capabilities, capabilityList: capabilityList, approvalMatches: approvalMatches,
+    ROOT_TOOLS: ROOT_TOOLS, NETWORK_TOOLS: NETWORK_TOOLS,
     sourceLimits: sourceLimits, LIMITS: LIMITS, hostOf: hostOf, OWL_CELL_DP: OWL_CELL_DP,
     actionArgv: actionArgv, volumeFrom: volumeFrom, mediaFrom: mediaFrom, MEDIA_FORMAT: MEDIA_FORMAT,
     modesFrom: modesFrom, systemFrom: systemFrom, storageFrom: storageFrom,

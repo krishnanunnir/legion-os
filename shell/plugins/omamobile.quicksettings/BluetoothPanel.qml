@@ -68,9 +68,8 @@ Item {
     pairing = BluetoothModel.pairingStep(null, { event: "reset" })
     cancelSheet()
     helperError = ""
-    // Pairable is the panel's to turn on and off only if it was off when the
-    // panel opened (pairableWanted in BluetoothModel.js).
-    pairableOwned = !(adapter && adapter.pairable)
+    // Pairable is the panel's to turn on and off only if we have an adapter and it was off.
+    pairableOwned = !!adapter && !adapter.pairable
     panelPairable = false
     agent.running = true
     syncRows(true)
@@ -183,12 +182,17 @@ Item {
 
   function syncRows(force) {
     if (!opened) return
-    if (holdSync && !force) return
+    if ((holdSync || list.dragging || list.flicking) && !force) {
+      checkAction()
+      return
+    }
     var next = BluetoothModel.listEntries(BluetoothModel.buildLists(currentRows()), showUnnamed, enabled)
     if (JSON.stringify(next) !== JSON.stringify(entries)) {
       var prevY = list.contentY
+      holdSync = false
       entries = next
       Qt.callLater(function() {
+        if (list.dragging || list.flicking) return
         var maxY = Math.max(0, list.contentHeight - list.height)
         list.contentY = Math.max(0, Math.min(prevY, maxY))
       })
@@ -388,22 +392,70 @@ Item {
 
   // ---------------------------------------------------------------- actions
 
+  // After connecting an audio device, retry switching the PipeWire default sink
+  // to the new bluez_output.<MAC> node once A2DP negotiation completes.
+  property string pendingSinkMac: ""
+  property int sinkSwitchTries: 0
+
+  Timer {
+    id: btSinkTimer
+    interval: 600
+    repeat: true
+    onTriggered: {
+      if (!root.pendingSinkMac || ++root.sinkSwitchTries > 8) {
+        stop()
+        root.pendingSinkMac = ""
+        return
+      }
+      if (!btSinkProc.running) {
+        var macUnder = root.pendingSinkMac.toUpperCase().replace(/:/g, "_")
+        btSinkProc.command = ["sh", "-c",
+          "if command -v pactl >/dev/null 2>&1; then "
+          + "s=$(pactl list short sinks 2>/dev/null | awk -v m=\"$1\" '$2 ~ m {print $2; exit}'); "
+          + "if [ -n \"$s\" ]; then pactl set-default-sink \"$s\" && echo OK; fi; "
+          + "fi", "sh", "bluez_output\\." + macUnder]
+        btSinkProc.running = true
+      }
+    }
+  }
+
+  Process {
+    id: btSinkProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        if (String(text || "").trim() === "OK") {
+          btSinkTimer.stop()
+          root.pendingSinkMac = ""
+        }
+      }
+    }
+  }
+
   function runAction(kind, address) {
     if (actionKind !== "") return false
     actionKind = kind
     actionAddress = address
     failureAddress = ""
     failureText = ""
-    actionTimeout.interval = kind === "pair" ? 95000 : 45000
+    // Pair timeout must exceed helper's 90s Pair + 40s post-pair Connect
+    actionTimeout.interval = kind === "pair" ? 135000 : 45000
     actionTimeout.restart()
     syncRows(true)
     return true
   }
 
   function finishAction() {
+    var doneKind = actionKind
+    var doneAddr = actionAddress
     actionTimeout.stop()
     actionKind = ""
     actionAddress = ""
+    if ((doneKind === "connect" || doneKind === "pair") && doneAddr) {
+      pendingSinkMac = doneAddr
+      sinkSwitchTries = 0
+      btSinkTimer.restart()
+    }
     syncRows(true)
   }
 
@@ -930,7 +982,7 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: parent.bottom
-          height: Math.min(sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset, Math.max(180, parent.height - Style.space(24)))
+          height: Math.min(sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset, Math.max(80, parent.height - Style.space(24)))
           color: Commons.Color.popups.background
           borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
           radius: Style.cornerRadius

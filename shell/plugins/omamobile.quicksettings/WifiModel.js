@@ -85,7 +85,7 @@ function sortBySignal(rows) {
 // Networks -> { connected: row|null, available: [rows] }. Hidden SSIDs are
 // dropped; one SSID seen twice keeps the connected (else strongest) copy.
 function buildRows(networks, openSecurity, oweSecurity) {
-  var bySsid = {}
+  var bySsid = Object.create(null)
   var list = networks || []
   for (var i = 0; i < list.length; i++) {
     var row = wifiRow(list[i], openSecurity, oweSecurity)
@@ -133,11 +133,11 @@ function parseSavedConnections(text) {
 // Saved profiles with no network in range, by name. NetworkManager names a
 // profile after its SSID unless someone renamed it, so the name is the match.
 function savedOutOfRange(saved, rows) {
-  var visible = {}
+  var visible = Object.create(null)
   var list = rows || []
   for (var i = 0; i < list.length; i++) if (list[i]) visible[list[i].ssid] = true
   var result = []
-  var seen = {}
+  var seen = Object.create(null)
   var profiles = saved || []
   for (var j = 0; j < profiles.length; j++) {
     var name = profiles[j].name
@@ -145,7 +145,10 @@ function savedOutOfRange(saved, rows) {
     seen[name] = true
     result.push(profiles[j])
   }
-  result.sort(function(a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1 })
+  result.sort(function(a, b) {
+    var al = a.name.toLowerCase(), bl = b.name.toLowerCase()
+    return al < bl ? -1 : al > bl ? 1 : 0
+  })
   return result
 }
 

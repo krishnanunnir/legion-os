@@ -9,8 +9,8 @@ This directory connects your personal OS layer to the upstream mainline Linux ke
 
 1. **Back up your `persist` partition first** — it holds your specific unit's factory dual-speaker impedance calibration and cannot be restored from another tablet.
 2. **Never commit proprietary vendor blobs** (`vendor`, `modem`, `persist`) to Git — keep extracted blobs in `device/asphalt/blobs/` (gitignored).
-3. Pull/update the upstream kernel tree anytime with:
+3. Clone or fetch updates for the upstream kernel tree anytime with:
    ```bash
    ./device/asphalt/sync-kernel.sh
    ```
-   Then follow `upstream-kernel/docs/MANUAL-INSTALL.md` to build `Image` + `sm8475-lenovo-asphalt.dtb` and flash Slot B.
+   Then follow `device/asphalt/upstream-kernel/docs/MANUAL-INSTALL.md` (and `device/asphalt/RUNBOOK.md` §2 for Arch `mkinitcpio`) to build `Image` + `sm8475-lenovo-asphalt.dtb` and flash Slot B.

@@ -32,9 +32,9 @@ QtObject {
   }
   function normalizePath(path) {
     var s = String(path || "").trim()
-    if (!s) return ""
+    if (!s || s.indexOf("\0") >= 0) return ""
     if (s.indexOf("~/") === 0) s = Quickshell.env("HOME") + s.slice(1)
-    if (s.indexOf("\0") >= 0) return ""
+    else if (s.charAt(0) !== "/") return ""
     var parts = s.split("/")
     var out = []
     for (var i = 0; i < parts.length; i++) {
@@ -45,36 +45,102 @@ QtObject {
     }
     return "/" + out.join("/")
   }
+  function approvedFilesOf(a) {
+    var out = []
+    var dynamicOk = false
+    if (Array.isArray(a.files)) {
+      for (var i = 0; i < a.files.length; i++) out.push(String(a.files[i] || ""))
+    }
+    var cmds = Array.isArray(a.commands) ? a.commands : []
+    for (var j = 0; j < cmds.length; j++) {
+      var line = String(cmds[j] || "").replace(/^if Linux is installed: /, "")
+      if (line.indexOf("read file ") === 0) {
+        var fp = line.slice(10).trim()
+        if (fp.indexOf("(a path built") === 0) dynamicOk = true
+        else if (fp) out.push(fp)
+      }
+    }
+    return { files: out, dynamicOk: dynamicOk }
+  }
   function fileAllowed(widget, path) {
     const a = host.approvalOf(widget)
     if (!a) return false
     const norm = host.normalizePath(path)
     if (!norm) return false
-    const allowed = a.files || []
-    for (var i = 0; i < allowed.length; i++) {
-      if (host.normalizePath(allowed[i]) === norm) return true
+    const info = host.approvedFilesOf(a)
+    if (info.dynamicOk) return true
+    for (var i = 0; i < info.files.length; i++) {
+      if (host.normalizePath(info.files[i]) === norm) return true
     }
     return false
+  }
+  function approvedHostsOf(a) {
+    var out = []
+    var dynamicOk = false
+    if (Array.isArray(a.hosts)) {
+      for (var i = 0; i < a.hosts.length; i++) {
+        var h0 = String(a.hosts[i] || "").toLowerCase()
+        if (h0 && out.indexOf(h0) < 0) out.push(h0)
+      }
+    }
+    var cmds = Array.isArray(a.commands) ? a.commands : []
+    for (var j = 0; j < cmds.length; j++) {
+      var line = String(cmds[j] || "").replace(/^if Linux is installed: /, "")
+      if (line.indexOf("http GET ") === 0) {
+        var rest = line.slice(9).trim()
+        if (rest.indexOf("(a URL built") === 0) dynamicOk = true
+        else {
+          var h1 = Phone.hostOf(rest)
+          if (h1 && out.indexOf(h1) < 0) out.push(h1)
+        }
+      } else {
+        var urls = line.match(/https?:\/\/[^\s'"`)]+/g) || []
+        for (var k = 0; k < urls.length; k++) {
+          var h2 = Phone.hostOf(urls[k])
+          if (h2 && out.indexOf(h2) < 0) out.push(h2)
+        }
+      }
+    }
+    return { hosts: out, dynamicOk: dynamicOk }
   }
   function hostAllowed(widget, url) {
     const a = host.approvalOf(widget)
     if (!a || a.network !== true) return false
-    const m = /^https?:\/\/([^\/:?#]+)/i.exec(String(url || ""))
-    if (!m) return false
-    const hosts = a.hosts || []
-    if (hosts.length === 0) return true
-    const target = m[1].toLowerCase()
-    for (var i = 0; i < hosts.length; i++) {
-      if (String(hosts[i]).toLowerCase() === target) return true
+    const target = Phone.hostOf(String(url || ""))
+    if (!target) return false
+    const info = host.approvedHostsOf(a)
+    if (info.dynamicOk) return true
+    if (info.hosts.length === 0) return false
+    for (var i = 0; i < info.hosts.length; i++) {
+      if (info.hosts[i] === target) return true
     }
     return false
   }
-  // Whether a command reaches the network (curl, wget, interpreters with sockets, ...):
+  function deobfuscateShell(command) {
+    // Normalize quote-splitting (c"u"rl), backslash-escaping (c\url), and absolute paths (/usr/bin/curl)
+    return String(command || "")
+      .replace(/\\(?=[A-Za-z0-9_./-])/g, "")
+      .replace(/["']/g, "")
+      .replace(/(^|[\s;&|(`$])(?:\/[A-Za-z0-9._+-]+)+\/([A-Za-z0-9._+-]+)/g, "$1$2")
+  }
+  function usesRootTool(command) {
+    const norm = host.deobfuscateShell(command)
+    return Phone.ROOT_TOOLS.test(String(command || "")) || Phone.ROOT_TOOLS.test(norm)
+  }
+  // Whether a command reaches the network (curl, wget, /dev/tcp, socket-using interpreters, ...):
   // then it waits for the internet to be turned on.
   function usesNetwork(command) {
-    const s = String(command || "")
-    if (/\b(python3?|node|perl|ruby|php|nc|ncat|socat|telnet|ssh|scp|rsync|ftp|sftp|dig|nslookup|ping)\b/.test(s)) return true
-    return Phone.capabilities({ commands: [s], requires: {} }).network
+    const raw = String(command || "")
+    const norm = host.deobfuscateShell(raw)
+    if (/\/dev\/(tcp|udp)\//.test(norm)) return true
+    if (/(^|[\s;&|(`$])(curl|wget|xh|http|aria2c|nc|ncat|socat|telnet|ssh|scp|rsync|ftp|sftp|dig|nslookup|ping|nmap|whois|tailscale)(\s|$)/.test(norm)) return true
+    if (/\bgit\s+(clone|fetch|pull|push|ls-remote)\b/.test(norm)) return true
+    if (/\bopenssl\s+s_client\b/.test(norm)) return true
+    // Local python/node/perl/ruby scripts without network APIs stay allowed offline; block if socket/HTTP/URL present.
+    if (/\b(python3?|node|perl|ruby|php)\b/.test(norm) && /(https?:\/\/|\b(urllib|requests|http\.client|httpx|aiohttp|socket|fetch|axios|net\.connect|LWP|Net::HTTP)\b)/i.test(raw)) return true
+    // Command indirection / nested shell can hide arbitrary network tools when network is off
+    if (/(\$\(|`|\b(ba|z|da)?sh\s+-[a-zA-Z]*c\b|\beval\b)/.test(raw) && /\b(curl|wget|http|ssh|nc|socat|fetch|urllib|requests)\b/i.test(norm)) return true
+    return Phone.capabilities({ commands: [norm], requires: {} }).network
   }
 
   // The phone's minimum intervals (plan §3.3).
@@ -94,6 +160,7 @@ QtObject {
       host.readFile(arg, done); return
     }
     if (spec.kind === "cmd") {
+      if (host.usesRootTool(arg)) { done({ error: "root tools are refused for widgets" }); return }
       if (host.usesNetwork(arg) && !host.networkAllowed(widget)) { done({ error: "the internet is off for this widget" }); return }
       return host.command(widget, arg, Phone.sourceLimits(spec, false).timeout, done)
     }
@@ -154,7 +221,8 @@ QtObject {
   }
 
   function readFile(path, done) {
-    const p = String(path).indexOf("~/") === 0 ? Quickshell.env("HOME") + String(path).slice(1) : String(path)
+    const p = host.normalizePath(path)
+    if (!p) { done({ error: "invalid file path" }); return }
     const reader = fileComponent.createObject(host, { path: p })
     reader.done = function(text) {
       done({ code: 0, ok: true, out: text.slice(0, Phone.LIMITS.bodyBytes), err: "" })
@@ -168,6 +236,7 @@ QtObject {
   // after it exits. At most two across the home screen (plan §3.3).
   property int streamCount: 0
   function stream(widget, spec, text, onLine) {
+    if (host.usesRootTool(text)) { widget.report(spec.name + ": root tools are refused for widgets"); return null }
     if (host.usesNetwork(text) && !host.networkAllowed(widget)) { widget.report(spec.name + ": the internet is off for this widget"); return null }
     if (host.streamCount >= Phone.LIMITS.streams) { widget.report(spec.name + ": two streams already run on the home screen"); return null }
     host.streamCount++
@@ -191,25 +260,39 @@ QtObject {
   function terminalFor(widget) {
     return {
       start: function(command, onOutput, onExit) {
+        if (host.usesRootTool(command)) {
+          if (widget) widget.report("terminal: root tools are refused for widgets")
+          if (onExit) Qt.callLater(onExit)
+          return { write: function() {}, stop: function() {} }
+        }
+        if (host.usesNetwork(command) && !host.networkAllowed(widget)) {
+          if (widget) widget.report("terminal: the internet is off for this widget")
+          if (onExit) Qt.callLater(onExit)
+          return { write: function() {}, stop: function() {} }
+        }
         const proc = terminalComponent.createObject(host, { command: Term.argv(command) })
+        let stopped = false
         proc.output = onOutput
         proc.ended = onExit
         proc.running = true
-        return { write: function(t) { if (proc.running) proc.write(t) }, stop: function() { proc.running = false; proc.destroy() } }
+        return {
+          write: function(t) { if (!stopped && proc.running) proc.write(t) },
+          stop: function() { if (stopped) return; stopped = true; proc.running = false; proc.destroy() }
+        }
       }
     }
   }
 
   // android.*, answered from Linux: battery from the kernel's power supply,
-  // volume from wpctl, media from playerctl (MPRIS), modes from the torch LED
-  // and mako's modes, system from /proc and df.
+  // volume from wpctl, media from playerctl (MPRIS), modes from the torch LED,
+  // system from /proc and df.
   function android(widget, kind, done) {
     const fromCommand = function(text, parse) {
       return host.command(widget, text, 5, function(r) { done({ value: parse(String(r.out || "")) }) })
     }
     if (kind === "volume") return fromCommand("wpctl get-volume @DEFAULT_AUDIO_SINK@", Phone.volumeFrom)
     if (kind === "media") return fromCommand("playerctl metadata --format " + JSON.stringify(Phone.MEDIA_FORMAT) + " 2>/dev/null", Phone.mediaFrom)
-    if (kind === "modes") return fromCommand("brightnessctl --device=white:torch get 2>/dev/null || echo; makoctl mode 2>/dev/null", Phone.modesFrom)
+    if (kind === "modes") return fromCommand("brightnessctl --device=white:torch get 2>/dev/null || echo", Phone.modesFrom)
     if (kind === "system") {
       return fromCommand("cat /proc/meminfo; echo '@@'; cat /proc/uptime; echo '@@'; uname -r; echo '@@'; df -B1 --output=size,used / | tail -1; echo '@@@'; " + Phone.DEVICE_COMMAND, function(t) {
         const halves = t.split("@@@\n")
@@ -245,16 +328,22 @@ QtObject {
     const s = function(i) { return a[i] === undefined || a[i] === null ? "" : String(a[i]) }
     switch (name) {
     case "url":
+      if (!host.networkAllowed(widget)) { if (widget) widget.report("url: the internet is off for this widget"); return }
       if (/^https?:\/\//i.test(s(0))) Quickshell.execDetached(HomeModel.urlLaunchArgv(s(0)))
       else if (widget) widget.report("url: only web links open here for now")
       return
     case "terminal":
+      if (host.usesRootTool(s(0))) { if (widget) widget.report("terminal: root tools are refused for widgets"); return }
+      if (host.usesNetwork(s(0)) && !host.networkAllowed(widget)) { if (widget) widget.report("terminal: the internet is off for this widget"); return }
       Quickshell.execDetached(HomeModel.commandLaunchArgv(["xdg-terminal-exec", "bash", "-c", s(0)]))
       return
     case "app":
+      if (host.usesRootTool(s(0))) { if (widget) widget.report("app: root tools are refused for widgets"); return }
+      if (host.usesNetwork(s(0)) && !host.networkAllowed(widget)) { if (widget) widget.report("app: the internet is off for this widget"); return }
       Quickshell.execDetached(HomeModel.commandLaunchArgv(["bash", "-c", s(0)]))
       return
     case "run":
+      if (host.usesRootTool(s(0))) { if (widget) widget.report("run: root tools are refused for widgets"); return }
       if (host.usesNetwork(s(0)) && !host.networkAllowed(widget)) { if (widget) widget.report("run: the internet is off for this widget"); return }
       host.command(widget, s(0), Phone.LIMITS.timeoutMax, function() { if (widget) widget.refreshSoon() })
       return
@@ -284,6 +373,7 @@ QtObject {
   }
 
   function runInto(widget, text, done) {
+    if (host.usesRootTool(text)) { widget.report("run: root tools are refused for widgets"); return }
     if (host.usesNetwork(text) && !host.networkAllowed(widget)) { widget.report("run: the internet is off for this widget"); return }
     host.command(widget, text, Phone.LIMITS.timeoutMax, function(r) { done(String(r.out || "").replace(/\s+$/, "")) })
   }

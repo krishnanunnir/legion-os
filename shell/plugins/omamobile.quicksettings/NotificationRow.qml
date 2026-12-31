@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import "NotificationsModel.js" as NotificationsModel
@@ -37,14 +38,25 @@ Item {
 
   property bool expandedBody: false
   property bool copiedFlash: false
+  property real lastMoveMs: 0
   Timer { id: copiedTimer; interval: 1400; onTriggered: row.copiedFlash = false }
 
+  Process {
+    id: copyProc
+    onExited: function(code) {
+      if (code === 0) {
+        row.copiedFlash = true
+        copiedTimer.restart()
+      }
+    }
+  }
+
   function copyText() {
+    if (row.swiping || copyProc.running) return
     var parts = [row.entry.summary || "", row.entry.body || ""].filter(function(s) { return !!s })
     if (parts.length === 0) return
-    Quickshell.execDetached(["wl-copy", "--", parts.join("\n")])
-    copiedFlash = true
-    copiedTimer.restart()
+    copyProc.command = ["wl-copy", "--", parts.join("\n")]
+    copyProc.running = true
   }
 
   readonly property real naturalHeight: Math.max(44, rowText.implicitHeight + Style.spacing.md * 2)
@@ -53,7 +65,9 @@ Item {
   clip: fold < 1
 
   function finishSwipe() {
-    var way = NotificationsModel.swipeOutcome(swipeOffset, swipeVelocity, width, Style.space(900))
+    // Discard stale velocity if finger paused > 120 ms before release
+    var vel = (Date.now() - lastMoveMs) > 120 ? 0 : swipeVelocity
+    var way = NotificationsModel.swipeOutcome(swipeOffset, vel, width, Style.space(900))
     swipeAnimation.dismiss = way !== 0
     swipeAnimation.to = way * (width + Style.space(24))
     if (way !== 0) dismissing = true
@@ -165,6 +179,7 @@ Item {
       if (active) {
         swipeAnimation.stop()
         row.swipeVelocity = 0
+        row.lastMoveMs = Date.now()
       } else {
         row.finishSwipe()
       }
@@ -173,6 +188,7 @@ Item {
       if (!active) return
       row.swipeOffset = activeTranslation.x
       row.swipeVelocity = centroid.velocity.x
+      row.lastMoveMs = Date.now()
     }
   }
 

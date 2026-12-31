@@ -15,7 +15,7 @@ Item {
   readonly property bool missing: !desktopEntry
   readonly property var library: home ? home.appLibrary : null
   readonly property string uiFont: Style.uiFont ? Style.uiFont : "Adwaita Sans"
-  readonly property int iconSize: Math.max(44, Math.min(56, Math.floor(Math.min(width, height - 20) * 0.72)))
+  readonly property int iconSize: Math.max(28, Math.min(56, Math.min(Math.max(28, height - 24), Math.floor(Math.min(width, height - 20) * 0.72))))
 
   opacity: missing ? 0.45 : 1
 

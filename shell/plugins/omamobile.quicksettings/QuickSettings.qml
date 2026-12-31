@@ -70,6 +70,7 @@ Item {
     }
     wifiPicker.close()
     bluetoothPanelItem.close()
+    recordPanelItem.close()
     if (editing) finishEditing()
     expanded = payload.expanded === true
     if (payload.page === "edit") startEditing()
@@ -217,7 +218,8 @@ Item {
   // action as tapping a tile (any TilesModel id, shown or not). Returns the
   // new state() or "unknown".
   function toggleTile(name) {
-    var target = backends[String(name || "")]
+    var key = String(name || "")
+    var target = Object.prototype.hasOwnProperty.call(backends, key) ? backends[key] : null
     if (!target) return "unknown"
     if (!target.available) return "unavailable"
     target.toggle()
@@ -387,13 +389,22 @@ Item {
   // file. A tap shows its result at once; the next probe confirms it.
   property var probed: ({})
   property var optimistic: ({})
+  property int probeGen: 0
+  property int probeStartGen: 0
+  property bool probePending: false
 
   function scriptPath(name) {
     return decodeURIComponent(String(Qt.resolvedUrl(name)).replace(/^file:\/\//, ""))
   }
 
   function refreshProbe() {
-    if (!probeProc.running) probeProc.running = true
+    if (probeProc.running) {
+      probePending = true
+      return
+    }
+    probePending = false
+    probeStartGen = probeGen
+    probeProc.running = true
   }
 
   function probedOn(id, key) {
@@ -417,17 +428,28 @@ Item {
   property var actionQueue: []
 
   function runTileAction(id, on) {
+    probeGen++
     setOptimistic(id, on)
     actionQueue = actionQueue.concat([[id, on ? "on" : "off"]])
     if (!actionProc.running) nextTileAction()
   }
 
   function nextTileAction() {
+    actionWatchdog.stop()
     if (actionQueue.length === 0) { refreshProbe(); return }
     var job = actionQueue[0]
     actionQueue = actionQueue.slice(1)
-    actionProc.command = ["sh", scriptPath("tile-action.sh"), job[0], job[1]]
+    actionProc.command = ["timeout", "-k", "2", "15", "sh", scriptPath("tile-action.sh"), job[0], job[1]]
     actionProc.running = true
+    actionWatchdog.restart()
+  }
+
+  Timer {
+    id: actionWatchdog
+    interval: 18000
+    onTriggered: {
+      if (actionProc.running) actionProc.running = false
+    }
   }
 
   Process {
@@ -436,8 +458,12 @@ Item {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        root.probed = TilesModel.parseProbe(text)
-        if (root.actionQueue.length === 0 && !actionProc.running) root.optimistic = ({})
+        // Ignore stale probes that started before a tile action ran
+        if (root.probeStartGen === root.probeGen) {
+          root.probed = TilesModel.parseProbe(text)
+          if (root.actionQueue.length === 0 && !actionProc.running) root.optimistic = ({})
+        }
+        if (root.probePending) root.refreshProbe()
       }
     }
   }
@@ -451,7 +477,11 @@ Item {
   Timer {
     id: probeLater
     interval: 1500
-    onTriggered: { root.optimistic = ({}); root.refreshProbe() }
+    onTriggered: {
+      if (!root.opened) return
+      root.setOptimistic("screen-record", undefined)
+      root.refreshProbe()
+    }
   }
 
   // Airplane mode: Wi-Fi, Bluetooth and WWAN rfkill switches together.
@@ -798,30 +828,40 @@ Item {
     id: dnd
 
     property bool enabled: false
+    property int gen: 0
     readonly property bool available: true
     readonly property string icon: enabled ? "󰂛" : "󰂚"
     readonly property string status: enabled ? "On" : "Off"
 
     function toggle() {
+      gen++
       enabled = !enabled
-      dndProc.command = ["qs", "ipc", "-p", Quickshell.shellDir, "call", "notifications", "setDnd", enabled ? "on" : "off"]
-      dndProc.running = true
+      dndWriteProc.command = ["qs", "ipc", "-p", Quickshell.shellDir, "call", "notifications", "setDnd", enabled ? "on" : "off"]
+      dndWriteProc.running = true
     }
   }
 
+  property int dndReadGen: 0
   function refreshDnd() {
-    if (dndProc.running) return
+    if (dndReadProc.running || dndWriteProc.running) return
+    dndReadGen = dnd.gen
     // Omarchy 4.5 calls the read isDnd; 4.0 called it dndState, and each
     // answers "Function not found" to the other's name. Ask 4.5's first.
-    dndProc.command = ["sh", "-c", "for m in isDnd dndState; do v=$(qs ipc -p \"$1\" call notifications $m 2>/dev/null); case $v in on|off) echo $v; exit 0;; esac; done", "sh", Quickshell.shellDir]
-    dndProc.running = true
+    dndReadProc.command = ["sh", "-c", "for m in isDnd dndState; do v=$(qs ipc -p \"$1\" call notifications $m 2>/dev/null); case $v in on|off) echo $v; exit 0;; esac; done", "sh", Quickshell.shellDir]
+    dndReadProc.running = true
   }
 
   Process {
-    id: dndProc
+    id: dndWriteProc
+    onExited: root.refreshDnd()
+  }
+
+  Process {
+    id: dndReadProc
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        if (root.dndReadGen !== dnd.gen) return
         var value = String(text || "").trim()
         if (value === "on" || value === "off") dnd.enabled = value === "on"
       }
@@ -968,12 +1008,22 @@ Item {
     clearAllNotifications()
   }
 
+  property bool clearPending: false
+
   function clearAllNotifications() {
     notifications = []
-    if (clearProc.running) return
+    if (clearProc.running) {
+      clearPending = true
+      return
+    }
+    clearPending = false
     clearProc.command = ["sh", "-c",
-      "if [ -e \"$2/history.json\" ]; then shell=$1; shift 2; qs ipc -p \"$shell\" call notifications dismissAll; "
-      + "for name; do qs ipc -p \"$shell\" call notifications forget \"$name\"; done; "
+      "if [ -e \"$2/history.json\" ]; then "
+      + "qs ipc -p \"$1\" call notifications dismissAll >/dev/null 2>&1 || true; "
+      + "if command -v python3 >/dev/null 2>&1; then "
+      + "  keys=$(python3 -I -c 'import json,sys,os; s=set()\nfor f in (\"live.json\",\"history.json\"):\n p=os.path.join(sys.argv[1],f)\n if os.path.exists(p):\n  try:\n   d=json.load(open(p))\n   for k in (d if isinstance(d,dict) else []):\n    s.add(str(k))\n   if isinstance(d,list):\n    for it in d:\n     if isinstance(it,dict) and it.get(\"key\"): s.add(str(it[\"key\"]))\n  except Exception: pass\nprint(\"\\n\".join(sorted(s)))' \"$2\" 2>/dev/null || true); "
+      + "  printf '%s\\n' \"$keys\" | while IFS= read -r k; do [ -n \"$k\" ] && qs ipc -p \"$1\" call notifications forget \"$k\" >/dev/null 2>&1 || true; done; "
+      + "else shell=$1; shift 2; for name; do qs ipc -p \"$shell\" call notifications forget \"$name\" >/dev/null 2>&1 || true; done; fi; "
       + "else qs ipc -p \"$1\" call notifications dismissAll; qs ipc -p \"$1\" call notifications clear; fi; exit 0",
       "sh", Quickshell.shellDir, root.notificationsDir].concat(notificationFiles)
     clearProc.running = true
@@ -982,13 +1032,16 @@ Item {
   Process {
     id: clearProc
     // The service's file queue runs after the IPC answers; read once it has.
-    onExited: notificationsLater.restart()
+    onExited: {
+      if (root.clearPending) root.clearAllNotifications()
+      else notificationsLater.restart()
+    }
   }
 
   Timer {
     id: notificationsLater
     interval: 600
-    onTriggered: root.refreshNotifications()
+    onTriggered: if (root.opened) root.refreshNotifications()
   }
 
   // A row's tap: the toast's own action, or Omarchy's focus helper for the
@@ -1659,6 +1712,7 @@ Item {
             SliderRow {
               width: parent.width
               icon: "󰃠"
+              iconInteractive: false
               minValue: 0.02
               value: brightness.percent / 100
               available: brightness.available

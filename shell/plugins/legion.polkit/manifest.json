@@ -6,6 +6,7 @@
   "author": "Legion OS",
   "description": "Theme-aware authentication dialog for privileged actions.",
   "omarchy": {
+    "clonedFrom": "omarchy.polkit",
     "capabilities": [
       "authentication"
     ]

@@ -34,8 +34,35 @@
 #                 without voxtype (in the root image; Remove > Dictation
 #                 takes it out)
 
-t() { timeout 3 "$@" 2>/dev/null; }
+#   vpn           on while an active NetworkManager VPN/WireGuard or Tailscale
+#                 session is connected; none if no VPN backend/profile exists
+#   vpn_status    active VPN/Tailscale label
+
+t() { timeout -k 2 3 "$@" 2>/dev/null; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+nm_first_vpn() {
+  # Parse nmcli -t NAME:TYPE safely even when NAME contains escaped colons (\:)
+  awk '{
+    n = length($0); sep = 0; esc = 0
+    for (i = 1; i <= n; i++) {
+      c = substr($0, i, 1)
+      if (esc) { esc = 0; continue }
+      if (c == "\\") { esc = 1; continue }
+      if (c == ":") { sep = i }
+    }
+    if (sep > 0) {
+      type = substr($0, sep + 1)
+      if (type == "vpn" || type == "wireguard") {
+        name = substr($0, 1, sep - 1)
+        gsub(/\\:/, ":", name)
+        gsub(/\\\\/, "\\", name)
+        print name
+        exit
+      }
+    }
+  }'
+}
 
 # airplane
 if have rfkill; then
@@ -57,27 +84,40 @@ else
   echo "hotspot=none"
 fi
 
-# vpn (Tailscale or NetworkManager WireGuard/VPN)
+# vpn (prefer any active VPN first: Tailscale Running or NM active VPN/WireGuard)
+vpn_done=0
 if have tailscale; then
-  ts_state=$(t tailscale status --json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("BackendState",""))' 2>/dev/null || true)
-  case "$ts_state" in
-    Running) echo "vpn=on"; echo "vpn_status=Tailscale" ;;
-    Stopped|NeedsLogin) echo "vpn=off"; echo "vpn_status=Tailscale off" ;;
-    *) echo "vpn=off"; echo "vpn_status=Off" ;;
-  esac
-elif have nmcli; then
-  vpn_name=$(t nmcli -t -f NAME,TYPE connection show --active | awk -F: '$2=="vpn" || $2=="wireguard" {print $1; exit}')
+  ts_state=""
+  if have python3; then
+    ts_state=$(t tailscale status --json | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("BackendState",""))' 2>/dev/null || true)
+  else
+    ts_state=$(t tailscale status --json | sed -n 's/.*"BackendState"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)
+  fi
+  if [ "$ts_state" = "Running" ]; then
+    echo "vpn=on"
+    echo "vpn_status=Tailscale"
+    vpn_done=1
+  fi
+fi
+if [ "$vpn_done" -eq 0 ] && have nmcli; then
+  vpn_name=$(t nmcli -t -f NAME,TYPE connection show --active | nm_first_vpn)
   if [ -n "$vpn_name" ]; then
     echo "vpn=on"
     echo "vpn_status=$vpn_name"
+    vpn_done=1
   elif t nmcli -t -f TYPE connection show | grep -Eq '^(vpn|wireguard)$'; then
     echo "vpn=off"
     echo "vpn_status=Off"
+    vpn_done=1
+  fi
+fi
+if [ "$vpn_done" -eq 0 ]; then
+  if have tailscale; then
+    echo "vpn=off"
+    echo "vpn_status=Tailscale off"
   else
     echo "vpn=none"
   fi
-else
-  echo "vpn=none"
 fi
 
 # powerprofile
@@ -176,10 +216,11 @@ if unit in ("active", "activating"):
     if unit == "activating" or m.get("data", True) is False:
         print("data_status=Connecting")
         sys.exit(0)
-name = str(m.get("operator_name", m.get("operator")) or "").strip()
+name = " ".join(str(m.get("operator_name", m.get("operator")) or "").split())
 if name.replace(" ", "").isdigit():
     name = ""
-words = [w for w in (name, str(m.get("tech") or "").strip()) if w]
+tech = " ".join(str(m.get("tech") or "").split())
+words = [w for w in (name, tech) if w]
 print("data_status=" + " ".join(words))
 ' "$state" "$unit"
 else

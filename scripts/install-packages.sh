@@ -11,7 +11,11 @@ if [ ! -f "$PKG_LIST" ]; then
   exit 1
 fi
 
-mapfile -t PKGS < <(sed 's/#.*//' "$PKG_LIST" | awk 'NF {print $1}')
+RAW_PKGS=$(sed 's/#.*//' "$PKG_LIST" | tr -s '[:space:]' '\n' | awk 'NF')
+PKGS=()
+while IFS= read -r pkg; do
+  [ -n "$pkg" ] && PKGS+=("$pkg")
+done <<<"$RAW_PKGS"
 if [ "${#PKGS[@]}" -eq 0 ]; then
   echo "[packages] No packages found in $PKG_LIST"
   exit 0

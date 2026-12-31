@@ -241,7 +241,7 @@ function pairableWanted(state) {
 function errorMessage(op, name, message) {
   var error = String(name || "")
   var text = String(message || "")
-  if (/AuthenticationCanceled/.test(error)) return "Pairing canceled"
+  if (/AuthenticationCanceled|Canceled$/.test(error)) return "Pairing canceled"
   if (/AuthenticationRejected|Rejected$/.test(error)) return "Pairing rejected"
   if (/AuthenticationFailed/.test(error)) return "Pairing failed. Check the code"
   if (/AuthenticationTimeout/.test(error)) return "Pairing timed out"
@@ -348,6 +348,7 @@ function pairingStep(state, event) {
     return s.phase === "idle" ? s : { phase: "failed", address: s.address, request: null, error: "Pairing canceled" }
   }
   if (e.event === "result" && e.address === s.address) {
+    if (s.phase === "failed" && s.error === "Pairing canceled") return s
     if (e.ok || isHarmless(e.error)) return { phase: "done", address: e.address, request: null, error: "" }
     return { phase: "failed", address: e.address, request: null, error: errorMessage(e.op, e.error, e.message) }
   }

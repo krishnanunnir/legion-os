@@ -2,16 +2,23 @@
 # Dual USB-C helper for TB320FC (asphalt):
 # - Controls GPIO 88 USB2 mux for the short-edge (side) USB-C port.
 # - Resets SC2150 VCONN (GPIO 28/29) when a GameSir G8 controller enters a connect loop.
-# Requires libgpiod (`gpioset`) on real TB320FC hardware.
+# Requires libgpiod v2 (`gpioset`) on real TB320FC hardware.
 # Usage:
-#   sudo ./device/asphalt/asphalt-usb-mux.sh status
-#   sudo ./device/asphalt/asphalt-usb-mux.sh side-host     # Route USB2 mux to side port (GPIO 88)
-#   sudo ./device/asphalt/asphalt-usb-mux.sh bottom-host   # Route USB2 mux to bottom port
-#   sudo ./device/asphalt/asphalt-usb-mux.sh gamesir-reset # Pulse SC2150 VCONN GPIO 28/29 rescue
+#   sudo ./device/asphalt/asphalt-usb-mux.sh [--chip gpiochip0] status|side-host|bottom-host|gamesir-reset
 set -euo pipefail
 
-CMD="${1:-status}"
 CHIP="${ASPHALT_GPIOCHIP:-gpiochip0}"
+if [ "${1:-}" = "--chip" ]; then
+  CHIP="${2:-}"
+  shift 2 || { echo "Usage: $0 [--chip gpiochipN] [status|side-host|bottom-host|gamesir-reset]" >&2; exit 2; }
+fi
+CMD="${1:-status}"
+
+require_gpio() {
+  [ "$(id -u)" -eq 0 ] || { echo "Run as root: sudo $0 $CMD" >&2; exit 1; }
+  command -v gpioset >/dev/null 2>&1 || { echo "Install libgpiod first (pacman -S libgpiod)" >&2; exit 1; }
+  [ -e "/dev/$CHIP" ] || { echo "[usb-mux] GPIO chip /dev/$CHIP not found. Available: $(ls /dev/gpiochip* 2>/dev/null || echo none)" >&2; exit 1; }
+}
 
 case "$CMD" in
   status)
@@ -23,25 +30,23 @@ case "$CMD" in
     command -v lsusb >/dev/null 2>&1 && lsusb || true
     ;;
   side-host)
-    command -v gpioset >/dev/null 2>&1 || { echo "Install libgpiod first (pacman -S libgpiod)" >&2; exit 1; }
+    require_gpio
     gpioset -t 0 -c "$CHIP" 88=1
-    echo "[usb-mux] GPIO 88 -> 1 (side USB-C USB2 mux enabled)"
+    echo "[usb-mux] GPIO 88 -> 1 on $CHIP (side USB-C USB2 mux enabled)"
     ;;
   bottom-host)
-    command -v gpioset >/dev/null 2>&1 || { echo "Install libgpiod first (pacman -S libgpiod)" >&2; exit 1; }
+    require_gpio
     gpioset -t 0 -c "$CHIP" 88=0
-    echo "[usb-mux] GPIO 88 -> 0 (bottom USB-C USB2 mux enabled)"
+    echo "[usb-mux] GPIO 88 -> 0 on $CHIP (bottom USB-C USB2 mux enabled)"
     ;;
   gamesir-reset)
-    command -v gpioset >/dev/null 2>&1 || { echo "Install libgpiod first (pacman -S libgpiod)" >&2; exit 1; }
-    echo "[usb-mux] Pulsing SC2150 VCONN GPIO 28/29 for GameSir G8 recovery..."
+    require_gpio
+    echo "[usb-mux] Pulsing SC2150 VCONN GPIO 28/29 low for 250ms then high on $CHIP..."
     gpioset -t 250ms,0 -c "$CHIP" 28=0 29=0
-    sleep 0.3
-    gpioset -t 0 -c "$CHIP" 28=1 29=1
     echo "[usb-mux] Done. Re-check with: lsusb"
     ;;
   *)
-    echo "Usage: $0 [status|side-host|bottom-host|gamesir-reset]" >&2
+    echo "Usage: $0 [--chip gpiochipN] [status|side-host|bottom-host|gamesir-reset]" >&2
     exit 2
     ;;
 esac

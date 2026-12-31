@@ -304,14 +304,16 @@ Item {
 
   Process {
     id: niriWindowProbe
-    command: ["sh", "-c", "timeout 2 niri msg -j windows 2>/dev/null || echo '[]'"]
+    command: ["sh", "-c", "timeout -k 1 2 niri msg -j focused-window 2>/dev/null"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        var raw = String(text || "").trim()
+        if (!raw) return // Preserve last known state on transient probe error
         try {
-          var arr = JSON.parse(String(text || "[]"))
-          root.niriAppOnScreen = Array.isArray(arr) && arr.length > 0
-        } catch (e) { root.niriAppOnScreen = false }
+          var obj = JSON.parse(raw)
+          root.niriAppOnScreen = !!obj && typeof obj === "object"
+        } catch (e) {}
       }
     }
   }
@@ -532,11 +534,11 @@ Item {
 
             Repeater {
               model: [
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/browser.png", app: "chromium", fallback: "omarchy-browser" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/files.png", app: "org.gnome.Nautilus", fallback: "" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/terminal.png", app: "foot", fallback: "" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/ai-agent.png", app: "omamobile-agent", fallback: "org.gnome.Maps" },
-                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/settings.png", app: "org.omamobile.Settings", fallback: "" }
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/browser.png", app: "chromium", fallback: "firefox", execFallback: "omarchy-launch-browser" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/files.png", app: "org.gnome.Nautilus", fallback: "", execFallback: "" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/terminal.png", app: "foot", fallback: "", execFallback: "" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/ai-agent.png", app: "omamobile-agent", fallback: "", execFallback: "" },
+                { icon: "file://" + Quickshell.env("HOME") + "/.local/share/icons/legion-os/png/settings.png", app: "org.omamobile.Settings", fallback: "", execFallback: "" }
               ]
               delegate: Item {
                 required property var modelData
@@ -562,6 +564,7 @@ Item {
                     var found = root.apps.find(function(a) { return a.id === modelData.app })
                     if (!found && modelData.fallback) found = root.apps.find(function(a) { return a.id === modelData.fallback })
                     if (found) root.launchApp(found)
+                    else if (modelData.execFallback) Quickshell.execDetached(["sh", "-c", "command -v " + modelData.execFallback + " >/dev/null 2>&1 && exec " + modelData.execFallback])
                     else root.expand()
                   }
                 }
@@ -691,8 +694,14 @@ Item {
   }
 
   function goHome() {
-    // As the switcher's Home: an empty workspace, then the home page.
-    Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = \"empty\" })"])
+    // As the switcher's Home: move to an empty workspace (Hyprland) or switch
+    // to an empty workspace / close focused window (Niri emulator), then snap home.
+    if (root.usingNiri) {
+      Quickshell.execDetached(["sh", "-c", "niri msg action focus-workspace-down >/dev/null 2>&1 || niri msg action close-window >/dev/null 2>&1 || true"])
+      root.niriAppOnScreen = false
+    } else {
+      Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = \"empty\" })"])
+    }
     Quickshell.execDetached(["qs", "ipc", "-p", Quickshell.shellDir, "call", "shell", "call", "omamobile.home", "goHome", ""])
   }
 

@@ -132,19 +132,26 @@ Item {
   }
 
   property bool captivePortal: false
+  property bool portalCheckedThisOpen: false
 
   Process {
     id: portalCheck
-    command: ["sh", "-c", "timeout 3 nmcli networking connectivity 2>/dev/null || echo unknown"]
+    command: ["sh", "-c", "LC_ALL=C timeout -k 1 4 nmcli networking connectivity check 2>/dev/null || LC_ALL=C timeout -k 1 3 nmcli networking connectivity 2>/dev/null || echo unknown"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.captivePortal = String(text || "").trim() === "portal"
+      onStreamFinished: {
+        if (!root.opened) return
+        root.captivePortal = String(text || "").trim() === "portal"
+      }
     }
   }
 
   function syncRows(force) {
     if (!opened) return
-    if (holdSync && !force) return
+    if ((holdSync || list.dragging || list.flicking) && !force) {
+      checkAction()
+      return
+    }
     var rows = WifiModel.buildRows(networkObjects, WifiSecurityType.Open, WifiSecurityType.Owe)
     var visible = rows.available.slice()
     if (rows.connected) visible.push(rows.connected)
@@ -152,14 +159,23 @@ Item {
     var next = WifiModel.listEntries(rows, savedRows, wifiOn)
     if (!WifiModel.sameRows(next, entries)) {
       var prevY = list.contentY
+      holdSync = false
       entries = next
       Qt.callLater(function() {
+        if (list.dragging || list.flicking) return
         var maxY = Math.max(0, list.contentHeight - list.height)
         list.contentY = Math.max(0, Math.min(prevY, maxY))
       })
     }
-    if (rows.connected && !portalCheck.running) portalCheck.running = true
-    else if (!rows.connected) root.captivePortal = false
+    if (rows.connected) {
+      if ((force || !portalCheckedThisOpen) && !portalCheck.running) {
+        portalCheckedThisOpen = true
+        portalCheck.running = true
+      }
+    } else {
+      root.captivePortal = false
+      portalCheckedThisOpen = false
+    }
     checkAction()
   }
 
@@ -658,7 +674,7 @@ Item {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-              Quickshell.execDetached(["sh", "-c", "xdg-open http://detectportal.firefox.com/canonical.html || chromium http://detectportal.firefox.com/canonical.html"])
+              Quickshell.execDetached(["sh", "-c", "if command -v omarchy-launch-browser >/dev/null 2>&1; then exec omarchy-launch-browser http://detectportal.firefox.com/canonical.html; elif command -v xdg-open >/dev/null 2>&1; then exec xdg-open http://detectportal.firefox.com/canonical.html; else exec chromium http://detectportal.firefox.com/canonical.html; fi"])
               root.close()
             }
           }
@@ -838,7 +854,7 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: parent.bottom
-          height: Math.min(sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset, Math.max(160, parent.height - Style.space(24)))
+          height: Math.min(sheetContent.implicitHeight + sheetCard.contentTopInset + sheetCard.contentBottomInset, Math.max(80, parent.height - Style.space(24)))
           color: Commons.Color.popups.background
           borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
           radius: Style.cornerRadius
@@ -940,7 +956,19 @@ Item {
               }
             }
 
-            // Actions: Disconnect / Forget / Cancel.
+            // Actions: Connect (for saved out-of-range/hidden) / Disconnect / Forget / Cancel.
+            SheetButton {
+              visible: root.sheet === "actions" && !root.sheetConnected && root.sheetUuid !== ""
+              width: parent.width
+              label: "Connect"
+              primary: true
+              onTapped: {
+                var uuid = root.sheetUuid
+                root.cancelSheet()
+                Quickshell.execDetached(["nmcli", "connection", "up", "uuid", uuid])
+              }
+            }
+
             SheetButton {
               visible: root.sheet === "actions" && root.sheetConnected
               width: parent.width

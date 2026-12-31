@@ -1179,7 +1179,14 @@ Item {
         property var patch: ({})
         // Unsaved edits, for leaving without Save (sheets.requestClose, Back).
         onPatchChanged: sheets.settingsUnsaved = HomeModel.settingsChanged(patch, config)
-        Component.onDestruction: sheets.settingsUnsaved = false
+        Component.onDestruction: {
+          sheets.settingsUnsaved = false
+          geoTimeout.stop()
+          if (settingsFlick.geoXhr) {
+            try { settingsFlick.geoXhr.abort() } catch (e) {}
+            settingsFlick.geoXhr = null
+          }
+        }
         function put(key, value) { var p = Object.assign({}, patch); p[key] = value; patch = p }
         function value(key) { return patch[key] !== undefined ? patch[key] : config[key] }
         property string failure: ""
@@ -1215,12 +1222,22 @@ Item {
               return
             }
             if (!place) { failure = "Name a place, or use your location"; return }
+            if (settingsFlick.geoXhr) {
+              try { settingsFlick.geoXhr.abort() } catch (e) {}
+              settingsFlick.geoXhr = null
+            }
             busy = true
             var xhr = new XMLHttpRequest()
+            settingsFlick.geoXhr = xhr
             var id = item.id
+            geoTimeout.restart()
             xhr.onreadystatechange = function() {
               if (xhr.readyState !== XMLHttpRequest.DONE) return
+              if (settingsFlick.geoXhr !== xhr) return
+              settingsFlick.geoXhr = null
+              geoTimeout.stop()
               settingsFlick.busy = false
+              if (!sheets.visible) return
               var found = xhr.status === 200 ? HomeModel.parseGeocode(xhr.responseText) : null
               if (!found) { settingsFlick.failure = xhr.status === 200 ? "Place not found" : "No connection to open-meteo.com"; return }
               p.place = found.name; p.latitude = found.latitude; p.longitude = found.longitude
@@ -1233,6 +1250,20 @@ Item {
           }
           sheets.home.setConfig(item.id, p)
           sheets.close()
+        }
+
+        property var geoXhr: null
+        Timer {
+          id: geoTimeout
+          interval: 12000
+          onTriggered: {
+            if (!settingsFlick.geoXhr) return
+            var req = settingsFlick.geoXhr
+            settingsFlick.geoXhr = null
+            try { req.abort() } catch (e) {}
+            settingsFlick.busy = false
+            settingsFlick.failure = "Geocode request timed out"
+          }
         }
 
         Column {

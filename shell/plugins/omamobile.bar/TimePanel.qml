@@ -26,7 +26,7 @@ Panel {
 
   Process {
     id: zoneProc
-    command: ["sh", "-c", "tz=$(timeout 3 timedatectl show -p Timezone --value 2>/dev/null || true); [ -z \"$tz\" ] && [ -L /etc/localtime ] && tz=$(readlink -f /etc/localtime | sed 's|.*/zoneinfo/||'); [ -z \"$tz\" ] && [ -r /etc/timezone ] && tz=$(head -n1 /etc/timezone); printf '%s\\n%s\\n' \"${tz:-UTC}\" \"$(date +%Z)\""]
+    command: ["sh", "-c", "tz=$(timeout 3 timedatectl show -p Timezone --value 2>/dev/null || true); [ -z \"$tz\" ] && [ -L /etc/localtime ] && tz=$(readlink -f /etc/localtime | sed 's|.*/zoneinfo/||'); [ -z \"$tz\" ] && [ -r /etc/timezone ] && tz=$(head -n1 /etc/timezone); tz=${tz:-UTC}; abbr=$(TZ=\"$tz\" date +%Z 2>/dev/null || date +%Z); printf '%s\\n%s\\n' \"$tz\" \"$abbr\""]
     stdout: StdioCollector {
       onStreamFinished: {
         var lines = text.split("\n")
@@ -117,7 +117,7 @@ Panel {
         Text {
           id: heroTime
           textFormat: Text.PlainText
-          text: clock.date.toLocaleTimeString(root.locale, "HH:mm")
+          text: Qt.formatDateTime(clock.date, root.bar && root.bar.clockFormat ? root.bar.clockFormat : "HH:mm")
           color: root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.displayLarge

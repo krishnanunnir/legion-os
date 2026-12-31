@@ -31,14 +31,36 @@ function str(value) {
 // The body as one line of plain text. Omarchy keeps the sender's markup
 // (b, i, u, a and entities) and styles it when it draws a toast; the shade
 // shows text only.
+function decodeEntities(text) {
+  return String(text || "").replace(/&(#x[0-9a-fA-F]+|#[0-9]+|lt|gt|quot|apos|nbsp|amp);/g, function(m, ent) {
+    if (ent === "lt") return "<"
+    if (ent === "gt") return ">"
+    if (ent === "quot") return "\""
+    if (ent === "apos") return "'"
+    if (ent === "nbsp") return " "
+    if (ent === "amp") return "&"
+    if (ent.charAt(0) === "#") {
+      var code = ent.charAt(1) === "x" || ent.charAt(1) === "X" ? parseInt(ent.slice(2), 16) : parseInt(ent.slice(1), 10)
+      if (isFinite(code) && code > 0 && code <= 0x10FFFF) {
+        try { return String.fromCodePoint(code) } catch (e) {}
+      }
+    }
+    return m
+  })
+}
+
 function plainBody(body) {
-  return str(body)
+  // Only strip actual markup tags (`<b>`, `</a>`, `<br/>`, `<img ...>`), not literal math/email `<...>`
+  var s = str(body)
     .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"")
-    .replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim()
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\/?>/g, "")
+  var prev
+  for (var pass = 0; pass < 2; pass++) {
+    prev = s
+    s = decodeEntities(s)
+    if (s === prev) break
+  }
+  return s.replace(/\s+/g, " ").trim()
 }
 
 // Omarchy's own toasts carry their click action as a JSON argv (the
@@ -108,7 +130,7 @@ function storeEntry(value) {
 function parse(raw, limit) {
   var max = typeof limit === "number" ? Math.max(0, limit) : LIMIT
   var lines = str(raw).split("\n")
-  var seen = {}
+  var seen = Object.create(null)
   var out = []
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].trim()
@@ -143,14 +165,14 @@ function shown(raw, hidden, now, graceMs) {
   var marks = hidden || {}
   var grace = typeof graceMs === "number" ? graceMs : 15000
   var all = parse(raw, Infinity)
-  var present = {}
+  var present = Object.create(null)
   for (var i = 0; i < all.length; i++) present[all[i].key] = true
-  var kept = {}
+  var kept = Object.create(null)
   for (var key in marks) {
-    if (!marks.hasOwnProperty(key) || !present[key]) continue
+    if (!Object.prototype.hasOwnProperty.call(marks, key) || !present[key]) continue
     if (Number(now) - Number(marks[key]) <= grace) kept[key] = marks[key]
   }
-  var out = all.filter(function(e) { return !kept.hasOwnProperty(e.key) })
+  var out = all.filter(function(e) { return !kept[e.key] })
   return { entries: out.slice(0, LIMIT), hidden: kept, files: all.map(function(e) { return e.file }) }
 }
 

@@ -21,9 +21,15 @@ OwlNodeBase {
     if (!term.view || !term.view.terminals || term.session) return
     term.exited = false
     term.screenState = Term.empty()
-    term.session = term.view.terminals.start(term.p.command === undefined || term.p.command === null ? "" : String(term.p.command),
+    var s = term.view.terminals.start(term.p.command === undefined || term.p.command === null ? "" : String(term.p.command),
       function(chunk) { term.screenState = Term.feed(term.screenState, chunk) },
-      function() { term.exited = true; term.session = null })
+      function() {
+        var old = term.session
+        term.session = null
+        term.exited = true
+        if (old) old.stop()
+      })
+    term.session = s
   }
   Component.onCompleted: term.start()
   Component.onDestruction: if (term.session) term.session.stop()

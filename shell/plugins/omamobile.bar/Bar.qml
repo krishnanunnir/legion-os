@@ -138,13 +138,10 @@ Item {
     onExited: { root.cell = null; if (root.showCell) cellRestart.restart() }
   }
   Timer { id: cellRestart; interval: 5000; onTriggered: if (root.showCell) cellWatch.running = true }
+  // Only run call watcher when omamobile-call-watch is actually installed and cellular/call is enabled
   onShowCellChanged: {
-    if (!showCell) {
-      cellRestart.stop()
-      callRestart.stop()
-    }
+    if (!showCell) cellRestart.stop()
     cellWatch.running = showCell
-    callWatch.running = showCell
   }
   Component.onCompleted: {
     cellWatch.running = showCell
@@ -241,7 +238,7 @@ Item {
     historyFiles.folder = "file://" + root.notificationsHistory
   }
 
-  Timer { interval: 15000; running: true; onTriggered: root.rewatchHistory() }
+  Timer { interval: 15000; repeat: true; running: !root.storeLayout && historyFiles.count === 0; onTriggered: root.rewatchHistory() }
 
   function markSeen(value) {
     var stamp = StatusModel.parseStamp(value)
@@ -367,7 +364,8 @@ Item {
       Rectangle {
         anchors.fill: parent
         gradient: Gradient {
-          GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.42) }
+          GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.52) }
+          GradientStop { position: 0.7; color: Qt.rgba(0, 0, 0, 0.24) }
           GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.0) }
         }
       }

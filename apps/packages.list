@@ -1,5 +1,5 @@
 # Core shell & Wayland stack ([omamobile], [omarchy], Arch Linux ARM [extra])
-hyprland
+extra/hyprland
 hyprsunset
 omarchy
 omarchy-settings
@@ -15,6 +15,8 @@ squeekboard
 wtype
 wl-clipboard
 libnotify
+socat
+playerctl
 jq
 python
 rsync
@@ -31,19 +33,20 @@ gnome-calculator
 gnome-clocks
 file-roller
 unzip
-p7zip
+7zip
 
 # Fonts (UI sans, Nerd glyphs, Emoji, CJK, generic sans/serif fallback)
 adwaita-fonts
-ttf-jetbrains-mono-nerd
+ttf-jetbrains-mono-nerd-basic
 ttf-liberation
 noto-fonts
 noto-fonts-emoji
 noto-fonts-cjk
 
 # Tablet hardware, connectivity, audio, storage & security (TB320FC / SM8475)
-mesa
+extra/mesa
 vulkan-freedreno
+libgpiod
 bluez-utils
 iio-sensor-proxy
 power-profiles-daemon
