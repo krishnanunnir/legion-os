@@ -20,11 +20,12 @@ def circle_icon(bg, inner):
 '''
 
 ICONS = {
-    # 1. Browser — clean sky-teal circle + crisp white globe/compass
-    "browser": circle_icon("#2563EB", '''
-      <circle cx="64" cy="64" r="34" fill="none" stroke="#FFFFFF" stroke-width="7"/>
-      <ellipse cx="64" cy="64" rx="16" ry="34" fill="none" stroke="#FFFFFF" stroke-width="6"/>
-      <line x1="30" y1="64" x2="98" y2="64" stroke="#FFFFFF" stroke-width="6"/>
+    # 1. Browser — pure crisp white circle + ocean cyan/sky two-tone globe
+    "browser": circle_icon("#FFFFFF", '''
+      <circle cx="64" cy="64" r="34" fill="#E0F2FE"/>
+      <circle cx="64" cy="64" r="31" fill="none" stroke="#0284C7" stroke-width="7"/>
+      <ellipse cx="64" cy="64" rx="15" ry="31" fill="none" stroke="#0EA5E9" stroke-width="6"/>
+      <line x1="33" y1="64" x2="95" y2="64" stroke="#0284C7" stroke-width="6"/>
     '''),
 
     # 2. AI Agent — clean periwinkle-blue circle + crisp white 4-point star
@@ -32,7 +33,7 @@ ICONS = {
       <path d="M64 26 C66 47, 81 62, 102 64 C81 66, 66 81, 64 102 C62 81, 47 66, 26 64 C47 62, 62 47, 64 26 Z" fill="#FFFFFF"/>
     '''),
 
-    # 3. Camera — pure crisp white circle + Material two-tone blue camera (matches Files, Gallery & Settings)
+    # 3. Camera — pure crisp white circle + Material two-tone blue camera
     "camera": circle_icon("#FFFFFF", '''
       <path d="M46 43 L52 34 L76 34 L82 43 Z" fill="#1D74F5"/>
       <rect x="28" y="42" width="72" height="50" rx="12" fill="#4C9AFF"/>
@@ -48,8 +49,8 @@ ICONS = {
       <rect x="29" y="51" width="70" height="44" rx="10" fill="#B6D4FE"/>
     '''),
 
-    # 5. Terminal — pure jet-black circle + crisp pure-white >_
-    "terminal": circle_icon("#050608", '''
+    # 5. Terminal — dark slate circle + crisp pure-white >_
+    "terminal": circle_icon("#0F141C", '''
       <path d="M35 45 L61 64 L35 83" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
       <line x1="65" y1="84" x2="92" y2="84" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
     '''),
@@ -62,17 +63,20 @@ ICONS = {
       <path d="M58 94 L79 67 L100 88 C99 92, 94 94, 88 94 Z" fill="#124BA8"/>
     '''),
 
-    # 7. Maps — clean mint-teal circle + crisp white geometric pin
-    "maps": circle_icon("#3CC496", '''
-      <path d="M64 28 C48 28, 36 40, 36 55 C36 74, 64 100, 64 100 C64 100, 92 74, 92 55 C92 40, 80 28, 64 28 Z" fill="#FFFFFF"/>
-      <circle cx="64" cy="54" r="11" fill="#3CC496"/>
+    # 7. Maps — pure crisp white circle + emerald/mint two-tone map pin
+    "maps": circle_icon("#FFFFFF", '''
+      <rect x="30" y="66" width="68" height="28" rx="10" fill="#A7F3D0"/>
+      <path d="M64 26 C49 26, 38 37, 38 51 C38 69, 64 94, 64 94 C64 94, 90 69, 90 51 C90 37, 79 26, 64 26 Z" fill="#10B981"/>
+      <circle cx="64" cy="51" r="11" fill="#ECFDF5"/>
+      <circle cx="64" cy="51" r="5.5" fill="#047857"/>
     '''),
 
-    # 8. Media — pure crisp white circle + clean vibrant pink music note
+    # 8. Media — pure crisp white circle + rose/pink two-tone music note
     "media": circle_icon("#FFFFFF", '''
-      <path d="M52 82 L52 40 L90 33 L90 75" fill="none" stroke="#EC4899" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="43" cy="83" r="12" fill="#EC4899"/>
-      <circle cx="81" cy="76" r="12" fill="#EC4899"/>
+      <rect x="30" y="34" width="68" height="60" rx="14" fill="#FCE7F3"/>
+      <path d="M54 78 L54 44 L86 38 L86 72" fill="none" stroke="#EC4899" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="46" cy="79" r="10.5" fill="#DB2777"/>
+      <circle cx="78" cy="73" r="10.5" fill="#EC4899"/>
     '''),
 
     # 9. Settings — pure crisp white circle + clean Material sky-blue gear
@@ -87,19 +91,20 @@ ICONS = {
       </g>
     '''),
 
-    # 10. Updates — clean Material cobalt-blue circle + crisp white download mark
-    "updates": circle_icon("#1D6CE0", '''
-      <path d="M64 34 L64 76" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round"/>
-      <path d="M46 60 L64 78 L82 60" fill="none" stroke="#FFFFFF" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
-      <line x1="42" y1="92" x2="86" y2="92" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+    # 10. Updates — pure crisp white circle + indigo/periwinkle two-tone download tray
+    "updates": circle_icon("#FFFFFF", '''
+      <rect x="32" y="74" width="64" height="20" rx="9" fill="#C7D2FE"/>
+      <path d="M64 31 L64 72" stroke="#4F46E5" stroke-width="9.5" stroke-linecap="round"/>
+      <path d="M46 56 L64 74 L82 56" fill="none" stroke="#4F46E5" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
     '''),
 
-    # 11. Notes / Text Editor — clean crimson-red circle + crisp white lines
-    "editor": circle_icon("#C82323", '''
-      <rect x="38" y="34" width="52" height="60" rx="8" fill="none" stroke="#FFFFFF" stroke-width="7"/>
-      <line x1="49" y1="52" x2="79" y2="52" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
-      <line x1="49" y1="66" x2="79" y2="66" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
-      <line x1="49" y1="80" x2="68" y2="80" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+    # 11. Notes / Text Editor — pure crisp white circle + bold two-tone coral-red folded note with white lines
+    "editor": circle_icon("#FFFFFF", '''
+      <path d="M40 30 L74 30 L94 50 L94 88 C94 94, 89 98, 83 98 L41 98 C35 98, 30 94, 30 88 L30 40 C30 34, 35 30, 40 30 Z" fill="#F04438"/>
+      <path d="M74 30 L94 50 L80 50 C76 50, 74 48, 74 44 Z" fill="#FCA5A5"/>
+      <line x1="43" y1="58" x2="81" y2="58" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+      <line x1="43" y1="71" x2="81" y2="71" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+      <line x1="43" y1="84" x2="66" y2="84" stroke="#FECACA" stroke-width="6.5" stroke-linecap="round"/>
     '''),
 }
 
