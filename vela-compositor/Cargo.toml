@@ -1,0 +1,36 @@
+[package]
+name = "vela-compositor"
+version = "0.1.0"
+edition = "2021"
+description = "Unified mobile Wayland compositor, 144Hz spring-physics window manager, and tactile shell for Linux tablets and phones"
+license = "MIT"
+
+[[bin]]
+name = "vela-compositor"
+path = "src/main.rs"
+
+[[bin]]
+name = "vela-ctl"
+path = "src/bin/vela-ctl.rs"
+
+[dependencies]
+smithay = { version = "0.7.1", default-features = false, features = [
+    "backend_winit",
+    "backend_egl",
+    "renderer_gl",
+    "wayland_frontend",
+    "desktop",
+] }
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server"] }
+winit = "0.30"
+tiny-skia = "0.12"
+ab_glyph = "0.2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
