@@ -33,9 +33,11 @@ Item {
       scale: tap.pressed ? 0.92 : 1.0
       Behavior on scale { NumberAnimation { duration: Style.duration(90) } }
       fillMode: Image.PreserveAspectFit
+      smooth: true
+      mipmap: true
       asynchronous: true
-      sourceSize.width: width * Screen.devicePixelRatio
-      sourceSize.height: height * Screen.devicePixelRatio
+      sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+      sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
       source: tile.library ? tile.library.iconSource(tile.desktopEntry ? tile.desktopEntry.icon : "") : ""
     }
 

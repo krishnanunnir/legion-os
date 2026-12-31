@@ -17,7 +17,6 @@ mod ui;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ::winit::dpi::LogicalSize;
 use ::winit::platform::pump_events::PumpStatus;
 use ::winit::window::WindowAttributes;
 use smithay::{
@@ -53,6 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut width: i32 = 540;
     let mut height: i32 = 864;
+    let mut scale: i32 = 1;
     let mut socket_name = String::from("vela-0");
     let mut initial_look = theme::LookId::AndroidGlass;
 
@@ -66,6 +66,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--height" if i + 1 < args.len() => {
                 height = args[i + 1].parse().unwrap_or(864);
+                i += 2;
+            }
+            "--scale" if i + 1 < args.len() => {
+                scale = args[i + 1].parse::<i32>().unwrap_or(1).clamp(1, 4);
                 i += 2;
             }
             "--socket" if i + 1 < args.len() => {
@@ -82,13 +86,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    let phys_width = width * scale;
+    let phys_height = height * scale;
+
     let mut display: Display<VelaState> = Display::new()?;
     let mut dh = display.handle();
 
     let mut state = VelaState::new(&dh, width, height, socket_name.clone());
     state.shell.set_look(initial_look);
 
-    // Advertise a crisp wl_output so Wayland clients know exact tablet geometry & 144Hz refresh
+    // Advertise a crisp wl_output so Wayland clients know exact tablet geometry, HiDPI scale & 144Hz refresh
     let output = Output::new(
         "VELA-1".into(),
         PhysicalProperties {
@@ -100,11 +107,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let _output_global = output.create_global::<VelaState>(&dh);
     let mode = Mode {
-        size: (width, height).into(),
+        size: (phys_width, phys_height).into(),
         refresh: 144_000,
     };
-    output.change_current_state(Some(mode), Some(Transform::Normal), Some(smithay::output::Scale::Integer(1)), Some((0, 0).into()));
+    output.change_current_state(
+        Some(mode),
+        Some(Transform::Normal),
+        Some(smithay::output::Scale::Integer(scale)),
+        Some((0, 0).into()),
+    );
     output.set_preferred(mode);
+    state.set_output(output.clone(), scale);
 
     let keyboard = state.seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = state.seat.add_pointer();
@@ -114,17 +127,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ipc = IpcServer::bind()?;
 
     tracing::info!(
-        "Vela Compositor listening on WAYLAND_DISPLAY={} (IPC: {}) {}x{}",
+        "Vela Compositor listening on WAYLAND_DISPLAY={} (IPC: {}) {}x{}@{}x (phys {}x{})",
         socket_name,
         ipc.path.display(),
         width,
-        height
+        height,
+        scale,
+        phys_width,
+        phys_height
     );
 
-    // Create borderless nested Winit window sized exactly to tablet viewport
+    // Create borderless nested Winit window sized exactly to physical viewport
     let attrs = WindowAttributes::default()
         .with_title("Vela Compositor")
-        .with_inner_size(LogicalSize::new(width as f64, height as f64))
+        .with_inner_size(::winit::dpi::PhysicalSize::new(phys_width as u32, phys_height as u32))
         .with_decorations(false);
     let (mut backend, mut winit) = winit::init_from_attributes::<GlesRenderer>(attrs)?;
     let mut compositor_renderer = CompositorRenderer::new();
@@ -148,11 +164,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // 3. Dispatch Winit touch / pointer / keyboard / resize events
         let win_size = backend.window_size();
-        let logical_size = win_size.to_logical(1);
+        let logical_size = win_size.to_logical(scale);
         let status = winit.dispatch_new_events(|event| match event {
             WinitEvent::Resized { size, .. } => {
                 if size.w > 0 && size.h > 0 {
-                    state.shell.resize(size.w, size.h, &state.apps);
+                    let lw = (size.w / scale).max(320);
+                    let lh = (size.h / scale).max(480);
+                    state.shell.resize(lw, lh, &state.apps);
                     let m = Mode { size, refresh: 144_000 };
                     output.change_current_state(Some(m), None, None, None);
                     output.set_preferred(m);
@@ -297,7 +315,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // 5. Render unified GLES frame (Wallpaper + Home + Live Wayland Apps + Live Recents + Shade!)
         let cur_size = backend.window_size();
         if cur_size.w > 0 && cur_size.h > 0 {
-            state.shell.resize(cur_size.w, cur_size.h, &state.apps);
+            let lw = (cur_size.w / scale).max(320);
+            let lh = (cur_size.h / scale).max(480);
+            state.shell.resize(lw, lh, &state.apps);
             let damage = Rectangle::from_size(cur_size);
             {
                 let (renderer, mut framebuffer) = backend.bind()?;

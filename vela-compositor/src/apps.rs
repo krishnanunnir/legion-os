@@ -180,36 +180,43 @@ fn resolve_icon_path(icon: &str) -> Option<PathBuf> {
     None
 }
 
-/// Automatically wraps ANY loaded PNG icon inside a crisp uniform 128x128
+/// Automatically wraps ANY loaded PNG icon inside a crisp uniform 256x256
 /// circular Adaptive Icon badge with safe inner margin & subtle drop shadow.
 fn load_or_normalize_icon(path: &Path, accent: [u8; 3], _name: &str) -> Pixmap {
-    const SZ: u32 = 128;
+    const SZ: u32 = 256;
     let Ok(img) = image::open(path) else {
         return make_adaptive_fallback_badge(accent);
     };
     let rgba = img.to_rgba8();
 
     // Check if the icon is ALREADY a circular vela badge (transparent corners)
-    let is_already_circular = rgba.get_pixel(2, 2)[3] < 20 && rgba.get_pixel(rgba.width() - 3, 2)[3] < 20;
+    let is_already_circular = rgba.width() > 5
+        && rgba.height() > 5
+        && rgba.get_pixel(2, 2)[3] < 20
+        && rgba.get_pixel(rgba.width() - 3, 2)[3] < 20;
 
     let mut pm = Pixmap::new(SZ, SZ).unwrap();
     if is_already_circular {
-        let resized = image::imageops::resize(&rgba, SZ, SZ, image::imageops::FilterType::Lanczos3);
+        let resized = if rgba.width() == SZ && rgba.height() == SZ {
+            rgba
+        } else {
+            image::imageops::resize(&rgba, SZ, SZ, image::imageops::FilterType::Lanczos3)
+        };
         blit_straight_rgba_into_pixmap(&resized, &mut pm, 0, 0);
     } else {
-        // Adaptive Icon wrapper: clean white circular plate + centered 76x76 glyph
-        draw_circle(&mut pm, 64.0, 64.0, 60.0, Color::from_rgba8(248, 248, 246, 255));
-        let inner = image::imageops::resize(&rgba, 76, 76, image::imageops::FilterType::Lanczos3);
-        blit_straight_rgba_into_pixmap(&inner, &mut pm, 26, 26);
+        // Adaptive Icon wrapper: clean white circular plate + centered 152x152 glyph
+        draw_circle(&mut pm, 128.0, 128.0, 120.0, Color::from_rgba8(248, 248, 246, 255));
+        let inner = image::imageops::resize(&rgba, 152, 152, image::imageops::FilterType::Lanczos3);
+        blit_straight_rgba_into_pixmap(&inner, &mut pm, 52, 52);
     }
     pm
 }
 
 fn make_adaptive_fallback_badge(accent: [u8; 3]) -> Pixmap {
-    let mut pm = Pixmap::new(128, 128).unwrap();
-    draw_circle(&mut pm, 64.0, 64.0, 60.0, Color::from_rgba8(246, 246, 244, 255));
-    draw_circle(&mut pm, 64.0, 64.0, 40.0, Color::from_rgba8(accent[0], accent[1], accent[2], 255));
-    draw_circle(&mut pm, 64.0, 64.0, 16.0, Color::from_rgba8(255, 255, 255, 230));
+    let mut pm = Pixmap::new(256, 256).unwrap();
+    draw_circle(&mut pm, 128.0, 128.0, 120.0, Color::from_rgba8(246, 246, 244, 255));
+    draw_circle(&mut pm, 128.0, 128.0, 80.0, Color::from_rgba8(accent[0], accent[1], accent[2], 255));
+    draw_circle(&mut pm, 128.0, 128.0, 32.0, Color::from_rgba8(255, 255, 255, 230));
     pm
 }
 

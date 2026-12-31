@@ -562,11 +562,13 @@ Item {
                   anchors.fill: parent
                   source: modelData.icon
                   fillMode: Image.PreserveAspectFit
+                  smooth: true
+                  mipmap: true
                   asynchronous: true
                   scale: dockTap.pressed ? 0.90 : 1.0
                   Behavior on scale { NumberAnimation { duration: Style.duration(90) } }
-                  sourceSize.width: width * Screen.devicePixelRatio
-                  sourceSize.height: height * Screen.devicePixelRatio
+                  sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                  sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
                 }
 
                 MouseArea {
@@ -1147,8 +1149,10 @@ Item {
             source: root.agentIcon
             visible: status === Image.Ready
             fillMode: Image.PreserveAspectFit
-            sourceSize.width: width * Screen.devicePixelRatio
-            sourceSize.height: height * Screen.devicePixelRatio
+            smooth: true
+            mipmap: true
+            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+            sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
           }
 
           Text {

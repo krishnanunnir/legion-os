@@ -1,14 +1,28 @@
 # Legion OS (`TB320FC` / `asphalt`)
 
-Personal, Android-16-inspired Linux tablet OS layer for the **Lenovo Legion Tab Gen 2 (`TB320FC` / Y700 2023)**, built on top of **Arch Linux ARM**, **Omarchy / Quickshell**, **Omamobile**, and **Mainline Linux 7.3**.
+Personal, Android-16-inspired Linux tablet OS layer for the **Lenovo Legion Tab Gen 2 (`TB320FC` / Y700 2023)**, **built on top of [Omamobile](https://omamobile.org/)** ([`omamobile/omamobile`](https://github.com/omamobile/omamobile)), **Arch Linux ARM**, **Omarchy / Quickshell**, and **Mainline Linux 7.3**.
+
+> **Built on Omamobile:** Everything in this repository layers cleanly on top of upstream **[Omamobile](https://omamobile.org/)** (and its `[omamobile]` / `[omarchy]` pacman repos, mobile services, OSK, sleep daemon, and Quickshell shell framework) without forking the base OS, Omarchy, or Omamobile.
+
+## Current View (Android Glass)
+
+| Home · Vela Compositor | Quick Settings · Compositor | Home · Vela Shell |
+| :---: | :---: | :---: |
+| ![Home - Vela Compositor](docs/screenshots/vela-compositor-home-glass.png) | ![Quick Settings - Vela Compositor](docs/screenshots/vela-compositor-shade-glass.png) | ![Home - Vela Shell](docs/screenshots/vela-shell-home-glass.png) |
+
+| Quick Settings · Vela Shell | Lockscreen · Glance | Lockscreen · PIN Pad |
+| :---: | :---: | :---: |
+| ![Quick Settings - Vela Shell](docs/screenshots/vela-shell-qs-glass.png) | ![Lockscreen Glance](docs/screenshots/vela-lock-glance.png) | ![Lockscreen PIN Keypad](docs/screenshots/vela-lock-pin.png) |
 
 ## Architecture (3 Clean Layers)
 
-This repository **never forks Arch Linux, Omarchy, or the Linux kernel**. Upstream system packages update independently while this repo owns only your personal UI, icons, theme, debloat rules, and TB320FC hardware scripts:
+This repository **never forks Arch Linux, Omarchy, Omamobile, or the Linux kernel**. Upstream system packages update independently while this repo owns only your personal UI, icons, theme, debloat rules, and TB320FC hardware scripts:
 
 1. **Hardware / Kernel (upstream):** [Lik-Msj/y700-2023-mainline-linux](https://github.com/Lik-Msj/y700-2023-mainline-linux) (vanilla Linux `7.3.x` + DTS + 11 patches, pulled on demand via `./device/asphalt/sync-kernel.sh`).
-2. **Base OS & Services (upstream):** Arch Linux ARM + `[omarchy]` + `[omamobile]` pacman repos. Never overwrites `~/.config/` or `~/.local/`.
+2. **Base OS & Mobile Foundation (upstream):** Arch Linux ARM + `[omarchy]` + **[Omamobile](https://omamobile.org/)** (`[omamobile]`) pacman repos. Never overwrites `~/.config/` or `~/.local/`.
 3. **Your Personal Layer (this repo):**
+   - `vela-compositor/` — Unified Rust + Smithay mobile Wayland compositor with 144 Hz spring physics, live gesture shrinking, live Recents, and server-side decorations ([README](vela-compositor/README.md)).
+   - `vela-shell/` — Installable offline full-UI `vela.*` Quickshell plugin suite, Looks (`Android Glass`, `Vela Daylight`, `Vela Night`), offline `vela-card-1` Cards, and native GTK4/Libadwaita customizer app for Omamobile ([README](vela-shell/README.md)).
    - `shell/plugins/` — Custom QML plugins (`omamobile.bar`, `omamobile.home`, `omamobile.quicksettings`, `omamobile.launcher`, `legion.polkit`, `legion.lock`) installed as official user overrides in `~/.config/omarchy/plugins/`.
    - `shell/themes/android-glass/` — Misty alpine palette, `colors.toml`, `shell.toml`, crisp + portrait/landscape-safe blurred alpine wallpapers.
    - `shell/icons/` — Pure circular flat/two-tone Material SVG/PNG icon generator (`build-icons.py`) + source SVGs.

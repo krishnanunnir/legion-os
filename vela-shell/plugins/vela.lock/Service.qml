@@ -641,8 +641,8 @@ Item {
       required property var modelData
       visible: false
       source: root.lockWallpaperUrl
-      sourceSize.width: modelData.width
-      sourceSize.height: modelData.height
+      sourceSize.width: Math.ceil(modelData.width * (modelData.devicePixelRatio || 1))
+      sourceSize.height: Math.ceil(modelData.height * (modelData.devicePixelRatio || 1))
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
       cache: true

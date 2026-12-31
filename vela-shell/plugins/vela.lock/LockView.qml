@@ -271,7 +271,7 @@ Item {
       // lock, so the first frame has the wallpaper.
       cached: true
       constrainDecode: true
-      decodeSize: Qt.size(width, height)
+      decodeSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
     }
 
     MultiEffect {
@@ -299,8 +299,9 @@ Item {
         source: "file://" + Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/backgrounds/backdrop-frosted.jpg"
         visible: status === Image.Ready
         fillMode: Image.PreserveAspectCrop
-        sourceSize.width: Math.min(1280, Math.max(540, parent.width))
-        sourceSize.height: Math.min(1280, Math.max(540, parent.height))
+        smooth: true
+        sourceSize.width: Math.min(2560, Math.max(540, Math.ceil(parent.width * Screen.devicePixelRatio)))
+        sourceSize.height: Math.min(2560, Math.max(540, Math.ceil(parent.height * Screen.devicePixelRatio)))
         cache: false
         asynchronous: true
       }

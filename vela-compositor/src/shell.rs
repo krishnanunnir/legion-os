@@ -57,6 +57,7 @@ pub struct IconHitRect {
 pub struct Shell {
     pub width: i32,
     pub height: i32,
+    pub scale: i32,
     pub look: LookId,
     pub mode: ShellMode,
     pub active_app_id: Option<u64>,
@@ -106,6 +107,7 @@ impl Shell {
         let mut s = Self {
             width,
             height,
+            scale: 1,
             look: LookId::AndroidGlass,
             mode: ShellMode::Home,
             active_app_id: None,

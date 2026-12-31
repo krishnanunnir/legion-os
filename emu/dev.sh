@@ -7,13 +7,21 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NAME="omamobile-legion-emu"
 EMU_W="540"
 EMU_H="864"
+EMU_SCALE="1.0"
+HIDPI=0
 for arg in "$@"; do
   case "$arg" in
     --landscape) EMU_W="864"; EMU_H="540" ;;
     --portrait)  EMU_W="540"; EMU_H="864" ;;
-    *) echo "Usage: $0 [--portrait|--landscape]" >&2; exit 2 ;;
+    --hidpi)     HIDPI=1 ;;
+    *) echo "Usage: $0 [--portrait|--landscape] [--hidpi]" >&2; exit 2 ;;
   esac
 done
+if [ "$HIDPI" -eq 1 ]; then
+  EMU_W=$((EMU_W * 2))
+  EMU_H=$((EMU_H * 2))
+  EMU_SCALE="2.0"
+fi
 
 if ! docker image inspect omamobile-emu:latest >/dev/null 2>&1; then
   echo "[emu] Image omamobile-emu:latest not found. Build it first:"
@@ -30,7 +38,7 @@ docker run -d --name "$NAME" --platform linux/arm64 \
   -p 127.0.0.1:5900:5900 \
   -v "$REPO_ROOT:/workspace" \
   -v "$REPO_ROOT/emu/shots:/shots" \
-  -e EMU_W="$EMU_W" -e EMU_H="$EMU_H" -e EMU_SCALE="1.0" \
+  -e EMU_W="$EMU_W" -e EMU_H="$EMU_H" -e EMU_SCALE="$EMU_SCALE" \
   omamobile-emu:latest >/dev/null
 
 echo "[emu] Waiting for Wayland compositor (${EMU_W}x${EMU_H})..."

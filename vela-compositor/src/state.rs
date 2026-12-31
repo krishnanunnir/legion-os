@@ -67,6 +67,7 @@ pub struct VelaState {
     pub apps: Vec<AppEntry>,
     pub shell: Shell,
     pub windows: HashMap<u64, LiveWindow>,
+    pub output: Option<Output>,
     pub socket_name: String,
     pub should_quit: bool,
 }
@@ -98,8 +99,24 @@ impl VelaState {
             apps,
             shell,
             windows: HashMap::new(),
+            output: None,
             socket_name,
             should_quit: false,
+        }
+    }
+
+    pub fn set_output(&mut self, output: Output, scale: i32) {
+        self.shell.scale = scale.clamp(1, 4);
+        self.output = Some(output);
+        self.shell.dirty_ui = true;
+    }
+
+    fn notify_surface_output(&self, wl: &WlSurface) {
+        if let Some(ref output) = self.output {
+            output.enter(wl);
+        }
+        if wl.version() >= 6 {
+            wl.preferred_buffer_scale(self.shell.scale.max(1));
         }
     }
 
@@ -166,6 +183,7 @@ impl XdgShellHandler for VelaState {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
+        self.notify_surface_output(surface.wl_surface());
         self.configure_window_mobile(&surface);
 
         let (app_id, title) = with_states(surface.wl_surface(), |states| {
@@ -263,6 +281,7 @@ impl CompositorHandler for VelaState {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        self.notify_surface_output(surface);
 
         // Sync live app_id / title metadata as soon as the client commits it
         let surf_id = surface.id();

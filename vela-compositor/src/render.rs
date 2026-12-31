@@ -39,6 +39,7 @@ pub struct CompositorRenderer {
     ui: UiRenderer,
     cached_look: Option<LookId>,
     cached_size: (i32, i32),
+    cached_scale: i32,
     wallpaper_buf: Option<MemoryRenderBuffer>,
     blurred_buf: Option<MemoryRenderBuffer>,
     home_buf: Option<MemoryRenderBuffer>,
@@ -55,6 +56,7 @@ impl CompositorRenderer {
             ui: UiRenderer::new(),
             cached_look: None,
             cached_size: (0, 0),
+            cached_scale: 0,
             wallpaper_buf: None,
             blurred_buf: None,
             home_buf: None,
@@ -69,27 +71,33 @@ impl CompositorRenderer {
     fn ensure_caches(&mut self, state: &mut VelaState) {
         let w = state.shell.width;
         let h = state.shell.height;
+        let s = state.shell.scale.max(1);
+        let phys_w = w * s;
+        let phys_h = h * s;
         let minute = chrono::Local::now().timestamp() / 60;
-        let look_or_size_changed = self.cached_look != Some(state.shell.look) || self.cached_size != (w, h);
+        let look_or_size_changed = self.cached_look != Some(state.shell.look)
+            || self.cached_size != (w, h)
+            || self.cached_scale != s;
 
         if look_or_size_changed {
-            let (sharp, blurred) = build_backdrops(state.shell.look, w as u32, h as u32);
-            let sz = Size::from((w, h));
-            self.wallpaper_buf = Some(MemoryRenderBuffer::from_slice(&sharp, Fourcc::Abgr8888, sz, 1, Transform::Normal, None));
-            self.blurred_buf = Some(MemoryRenderBuffer::from_slice(&blurred, Fourcc::Abgr8888, sz, 1, Transform::Normal, None));
+            let (sharp, blurred) = build_backdrops(state.shell.look, phys_w as u32, phys_h as u32);
+            let sz = Size::from((phys_w, phys_h));
+            self.wallpaper_buf = Some(MemoryRenderBuffer::from_slice(&sharp, Fourcc::Abgr8888, sz, s, Transform::Normal, None));
+            self.blurred_buf = Some(MemoryRenderBuffer::from_slice(&blurred, Fourcc::Abgr8888, sz, s, Transform::Normal, None));
             self.cached_look = Some(state.shell.look);
             self.cached_size = (w, h);
+            self.cached_scale = s;
             state.shell.dirty_ui = true;
         }
 
         if state.shell.dirty_ui || self.last_minute != minute || self.home_buf.is_none() {
-            let sz_full = Size::from((w, h));
+            let sz_full = Size::from((phys_w, phys_h));
             let home_pm = self.ui.render_home(&state.shell, &state.apps);
             self.home_buf = Some(MemoryRenderBuffer::from_slice(
                 pixmap_bytes(&home_pm),
                 Fourcc::Abgr8888,
                 sz_full,
-                1,
+                s,
                 Transform::Normal,
                 None,
             ));
@@ -98,8 +106,8 @@ impl CompositorRenderer {
             self.bar_buf = Some(MemoryRenderBuffer::from_slice(
                 pixmap_bytes(&bar_pm),
                 Fourcc::Abgr8888,
-                Size::from((w, 44)),
-                1,
+                Size::from((phys_w, 44 * s)),
+                s,
                 Transform::Normal,
                 None,
             ));
@@ -108,8 +116,8 @@ impl CompositorRenderer {
             self.pill_buf = Some(MemoryRenderBuffer::from_slice(
                 pixmap_bytes(&pill_pm),
                 Fourcc::Abgr8888,
-                Size::from((w, 28)),
-                1,
+                Size::from((phys_w, 28 * s)),
+                s,
                 Transform::Normal,
                 None,
             ));
@@ -119,7 +127,7 @@ impl CompositorRenderer {
                 pixmap_bytes(&shade_pm),
                 Fourcc::Abgr8888,
                 sz_full,
-                1,
+                s,
                 Transform::Normal,
                 None,
             ));
@@ -129,7 +137,7 @@ impl CompositorRenderer {
                 pixmap_bytes(&drawer_pm),
                 Fourcc::Abgr8888,
                 sz_full,
-                1,
+                s,
                 Transform::Normal,
                 None,
             ));
@@ -151,8 +159,12 @@ impl CompositorRenderer {
 
         let w = state.shell.width;
         let h = state.shell.height;
-        let buf_size: Size<i32, smithay::utils::Buffer> = Size::from((w, h));
-        let phys_size: Size<i32, smithay::utils::Physical> = Size::from((w, h));
+        let s = state.shell.scale.max(1);
+        let sf = s as f64;
+        let phys_w = w * s;
+        let phys_h = h * s;
+        let buf_size: Size<i32, smithay::utils::Buffer> = Size::from((phys_w, phys_h));
+        let phys_size: Size<i32, smithay::utils::Physical> = Size::from((phys_w, phys_h));
         let damage = Rectangle::from_size(phys_size);
 
         let mut elements: Vec<VelaRenderElement> = Vec::with_capacity(24);
@@ -166,7 +178,7 @@ impl CompositorRenderer {
             if let Some(ref pill) = self.pill_buf {
                 if let Ok(el) = MemoryRenderBufferRenderElement::from_buffer(
                     renderer,
-                    Point::from((0.0, (h - 28) as f64)),
+                    Point::from((0.0, ((h - 28) * s) as f64)),
                     pill,
                     Some(0.95),
                     None,
@@ -195,7 +207,7 @@ impl CompositorRenderer {
 
         // 3. 1:1 Finger-Tracked Quick Settings Shade (slides down smoothly + optical blurred backdrop!)
         if shade_t > 0.01 {
-            let slide_y = -((1.0 - shade_t) as f64) * 140.0;
+            let slide_y = -((1.0 - shade_t) as f64) * 140.0 * sf;
             if let Some(ref shade) = self.shade_buf {
                 if let Ok(el) = MemoryRenderBufferRenderElement::from_buffer(
                     renderer,
@@ -226,7 +238,7 @@ impl CompositorRenderer {
 
         // 4. 1:1 Finger-Tracked App Drawer
         if drawer_t > 0.01 {
-            let slide_y = ((1.0 - drawer_t) as f64) * (h as f64 * 0.55);
+            let slide_y = ((1.0 - drawer_t) as f64) * (h as f64 * 0.55) * sf;
             if let Some(ref drawer) = self.drawer_buf {
                 if let Ok(el) = MemoryRenderBufferRenderElement::from_buffer(
                     renderer,
@@ -264,7 +276,7 @@ impl CompositorRenderer {
                 renderer,
                 win.toplevel.wl_surface(),
                 (0, 0),
-                1.0,
+                sf,
                 alpha,
                 Kind::Unspecified,
             );
@@ -277,7 +289,7 @@ impl CompositorRenderer {
                 );
                 let placed = RelocateRenderElement::from_element(
                     scaled,
-                    Point::from((rect.x.round() as i32, app_y_offset.round() as i32)),
+                    Point::from(((rect.x * sf).round() as i32, (app_y_offset * sf).round() as i32)),
                     Relocate::Relative,
                 );
                 elements.push(placed.into());
@@ -291,7 +303,7 @@ impl CompositorRenderer {
                 pixmap_bytes(&recents_pm),
                 Fourcc::Abgr8888,
                 buf_size,
-                1,
+                s,
                 Transform::Normal,
                 None,
             );
@@ -360,7 +372,7 @@ impl CompositorRenderer {
 
         let mut frame = renderer.render(framebuffer, phys_size, Transform::Flipped180)?;
         frame.clear(Color32F::new(0.07, 0.11, 0.16, 1.0), &[damage])?;
-        draw_render_elements(&mut frame, 1.0, &elements, &[damage])?;
+        draw_render_elements(&mut frame, sf, &elements, &[damage])?;
         let _ = frame.finish()?;
         Ok(())
     }
