@@ -54,11 +54,15 @@
     },
     {
       "id": "legion.polkit"
+    },
+    {
+      "id": "legion.lock"
     }
   ],
   "disabledPlugins": [
     "omarchy.remote-session",
     "omarchy.polkit",
+    "omarchy.lock",
     "omamobile.call",
     "omamobile.mobilenetwork",
     "omamobile.fingerprint"
