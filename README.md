@@ -6,13 +6,21 @@ Personal, Android-16-inspired Linux tablet OS layer for the **Lenovo Legion Tab 
 
 ## Current View (Android Glass)
 
-| Home · Vela Compositor | Quick Settings · Compositor | Home · Vela Shell |
-| :---: | :---: | :---: |
-| ![Home - Vela Compositor](docs/screenshots/vela-compositor-home-glass.png) | ![Quick Settings - Vela Compositor](docs/screenshots/vela-compositor-shade-glass.png) | ![Home - Vela Shell](docs/screenshots/vela-shell-home-glass.png) |
+### Vela Shell & Lockscreen (on Omamobile)
 
-| Quick Settings · Vela Shell | Lockscreen · Glance | Lockscreen · PIN Pad |
+| Home | App Drawer | Quick Settings |
 | :---: | :---: | :---: |
-| ![Quick Settings - Vela Shell](docs/screenshots/vela-shell-qs-glass.png) | ![Lockscreen Glance](docs/screenshots/vela-lock-glance.png) | ![Lockscreen PIN Keypad](docs/screenshots/vela-lock-pin.png) |
+| ![Home - Vela Shell](docs/screenshots/vela-shell-home-glass.png) | ![App Drawer - Vela Shell](docs/screenshots/vela-shell-drawer-glass.png) | ![Quick Settings - Vela Shell](docs/screenshots/vela-shell-qs-glass.png) |
+
+| Lockscreen · Glance | Lockscreen · PIN Pad |
+| :---: | :---: |
+| ![Lockscreen Glance](docs/screenshots/vela-lock-glance.png) | ![Lockscreen PIN Keypad](docs/screenshots/vela-lock-pin.png) |
+
+### Vela Compositor (`vela-compositor` v0.1)
+
+| Home | Quick Settings Shade |
+| :---: | :---: |
+| ![Home - Vela Compositor](docs/screenshots/vela-compositor-home-glass.png) | ![Quick Settings - Vela Compositor](docs/screenshots/vela-compositor-shade-glass.png) |
 
 ## Architecture (3 Clean Layers)
 
